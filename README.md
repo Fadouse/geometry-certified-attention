@@ -1,5 +1,7 @@
 # The Geometry of Certified Softmax Attention
 
+[![DOI](https://zenodo.org/badge/github/1493619524.svg)](https://doi.org/10.5281/zenodo.25115417)
+
 **Gibbs Phase Transitions, Nuclear-Norm Lower Bounds, and the Frozen-$L_2$ Escape**
 
 *YanXin Li*
