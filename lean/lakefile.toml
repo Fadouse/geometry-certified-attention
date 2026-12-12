@@ -1,0 +1,10 @@
+name = "CertifiedAttention"
+version = "0.1.0"
+defaultTargets = ["CertifiedAttention"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+
+[[lean_lib]]
+name = "CertifiedAttention"
