@@ -1,728 +1,1130 @@
-\documentclass[10pt,letterpaper]{article}
-% Deterministic output: with SOURCE_DATE_EPOCH set, the PDF is byte-identical across directories.
+% Preprint. Compile this file with pdfLaTeX and BibTeX.
+\documentclass[twoside,11pt,letterpaper]{article}
 \ifdefined\pdftrailerid\pdftrailerid{}\fi
 \ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1\fi
-\usepackage[T1]{fontenc}
-\usepackage[utf8]{inputenc}
-\usepackage{lmodern}
-\usepackage[letterpaper,textwidth=6.3in,textheight=9.0in,top=1.0in]{geometry}
-\usepackage{amsmath,amssymb,amsthm,mathtools}
-\usepackage{booktabs,array,graphicx,xcolor}
+\usepackage[preprint]{jmlr2e}
+\usepackage{amsmath,mathtools,booktabs,xcolor,enumitem}
 \usepackage[final]{microtype}
-\usepackage[font=small,labelfont=bf,labelsep=period,skip=5pt]{caption}
-\usepackage{enumitem}
 \usepackage{algorithm}
 \usepackage[noend]{algpseudocode}
-\definecolor{linkblue}{HTML}{1F4E79}
-\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue]{hyperref}
-\hypersetup{pdftitle={The Geometry of Certified Softmax Attention: Gibbs Phase Transitions, Nuclear-Norm Lower Bounds, and the Frozen-L2 Escape},pdfauthor={YanXin Li}}
-% --- layout ---------------------------------------------------------------
+\usepackage{etoolbox}
+
+% In preprint mode only the copyright year and author are used.
+\jmlrheading{}{2026}{}{}{}{}{YanXin Li}
+\makeatletter
+% Number top-level headings as in print, leaving cross-references unchanged.
+\patchcmd{\@sict}{\@svsec\hskip 0.1em}{\@svsec.\hskip 0.1em}{}{}
+\makeatother
+
+\hypersetup{pdftitle={The Geometry of Certified Softmax Attention},pdfauthor={YanXin Li}}
 \setlength{\emergencystretch}{2em}
-\clubpenalty=10000 \widowpenalty=10000 \displaywidowpenalty=10000
-\setlist{leftmargin=1.9em,itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.9em,itemsep=3pt,topsep=4pt,parsep=0pt}
 \setlist[enumerate,1]{label=\textup{(\roman*)}}
 \allowdisplaybreaks[1]
-\algrenewcommand\algorithmicrequire{\textbf{Input:}}
-\algrenewcommand\algorithmicensure{\textbf{Output:}}
-\algrenewcommand{\algorithmiccomment}[1]{\hfill$\triangleright$\,\textit{#1}}
-% --- theorems: Theorems 1--12 are numbered globally, auxiliary results by section
-\newtheorem{theorem}{Theorem}
-\newtheorem*{theoremb}{Theorem~12, part~(b): pruning and the dimensional crossover}
-\newtheorem*{productcor}{Corollary to Theorem~12}
-\newtheorem{lemma}{Lemma}[section]
-\newtheorem{proposition}[lemma]{Proposition}
-\newtheorem{corollary}[lemma]{Corollary}
-\theoremstyle{definition}
-\newtheorem{definition}[lemma]{Definition}
-\theoremstyle{remark}
-\newtheorem{remark}[lemma]{Remark}
-% --- macros ---------------------------------------------------------------
-\newcommand{\E}{\mathbb E}\newcommand{\R}{\mathbb R}\newcommand{\Prob}{\mathbb P}
-\newcommand{\KL}{\mathrm{KL}}\newcommand{\PR}{\mathrm{PR}}\newcommand{\ESS}{\mathrm{ESS}}
-\newcommand{\tr}{\operatorname{tr}}\newcommand{\rank}{\operatorname{rank}}
-\newcommand{\Var}{\operatorname{Var}}\newcommand{\diag}{\operatorname{diag}}
-\newcommand{\diam}{\operatorname{diam}}
-\newcommand{\vs}{\varsigma}\newcommand{\reff}{r_{\mathrm{eff}}}
-\newcommand{\sV}{\sigma_{V}}\newcommand{\eres}{\varepsilon_{\mathrm{res}}}
-\newcommand{\smax}{s_{\max}}\newcommand{\ncrit}{n_{\mathrm{crit}}}
-\newcommand{\Oh}{\widehat O}\newcommand{\Zh}{\widehat Z}
-\newcommand{\abs}[1]{\lvert#1\rvert}\newcommand{\norm}[1]{\lVert#1\rVert}
+\AtBeginEnvironment{thebibliography}{\interlinepenalty=10000\relax}
+\ShortHeadings{The Geometry of Certified Softmax Attention}{Li}
+\firstpageno{1}
+
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\reff}{r_{\mathrm{eff}}}
+\newcommand{\Oh}{\widehat O}
+\newcommand{\abs}[1]{\lvert#1\rvert}
+\newcommand{\norm}[1]{\lVert#1\rVert}
 \newcommand{\ip}[2]{\langle#1,#2\rangle}
-% --- figures: drawn at print size by make_math_figures.py and included unscaled
-\newcommand{\mfig}[4][t]{\begin{figure}[#1]\centering\includegraphics{figures/#2.pdf}\caption{#3}\label{#4}\end{figure}}
+\newcommand{\bk}{\bar k_C}
+\newcommand{\bv}{\bar v_C}
+\newcommand{\MV}{M_V}
+\newcommand{\mix}{\Sigma_{VK,C}}
+\newcommand{\mfig}[4][tbp]{\begin{figure}[#1]\centering
+  \includegraphics[width=\linewidth]{figures/#2.pdf}
+  \caption{#3}\label{#4}\end{figure}}
+
+\newcommand{\lead}[1]{\par\emph{#1}\enspace\ignorespaces}
+
 \begin{document}
-\begin{center}
-{\LARGE\bfseries The Geometry of Certified Softmax Attention\par}\vskip 6pt
-{\large Gibbs Phase Transitions, Nuclear-Norm Lower Bounds, and the Frozen-$L_2$ Escape\par}\vskip 12pt
-{\large YanXin Li\par}
-\end{center}
-\vskip 2pt
-\begin{abstract}
-\noindent A softmax attention head returns $O=\sum_jp_jv_j$ with $p_j\propto e^{\ip{q}{k_j}}$. A \emph{certified} approximation reads part of the keys $k_j$ and values $v_j$ and returns, with its output, a deterministic bound on the distance to $O$. For keys there is a barrier: every ellipsoid enclosing a block of keys has a root-mean-square score half-width of at least the Schatten-1 norm of the query--key interaction, and for independent queries and keys every low-rank Cauchy--Schwarz score certificate pays the nuclear rather than the Frobenius tail of the gauge-balanced score spectrum. There are two escapes. For values, least squares leaves only the component of the weights orthogonal to the keys and the constant vector. A spectral $\ell_2$ certificate exploits the intermediate phase of a double Gibbs transition, where squared mass freezes while ordinary mass is diffuse. On a sufficiently deep regular $d$-dimensional tree, $O((\max\{1,\beta\}/\varepsilon^{1/p})^d)$ nodes suffice at score scale $\beta$, with $p=1,2,3$ set by closure order and value smoothness. On balanced lattices we give two-sided thresholds for both ball-based closures. Using the product law removes a factor $\sqrt d$ from the base of the order-one threshold.
+\title{The Geometry of Certified Softmax Attention}
+\author{\name YanXin Li \email fadouse@pm.me}
+\maketitle
+
+\begin{abstract}%
+How many probes guarantee Euclidean error $\varepsilon$ for one softmax attention output?
+A probe reads a row or a node's key moments through degree $r+1$ and mixed value--key moments through degree $r$. Keys determine the tree and free metadata.
+Fix $r$, dimensions and score scale. On regular $d$-dimensional trees with bounded leaf size, $O(\min\{n,\varepsilon^{-d/p}\})$ probes suffice deterministically, with $p=r+1$ for bounded values and $p=r+2$ for Lipschitz values.
+On dyadic midpoint grids with prescribed cyclic trees down to singletons, these rates are sharp even with adaptive probes and public keys.
+For fixed failure probability $0<\delta<1/2$ per input and query, the optimal budget respected by every seed is $\Theta_\delta(\min\{n,\varepsilon^{-2d/(2p+d)}\})$. Counts and mean keys at one level guide row sampling for both numerator and denominator.
+We price whole summaries at $\lambda\ge1$ and rows at one, deriving optimal costs on public dyadic grids. For $d\ge2$, value-dependent grouping alone can encode a uniform approximation on large grids.
+Given public keys and a query, we choose first-order summaries and rows before seeing any values to minimize worst-case error over bounded values. This takes polynomially many real operations at fixed dimension and is NP-hard in growing dimension even with three scores.
 \end{abstract}
 
-\section{Introduction and summary of results}\label{sec:intro}
-For positive integers $n,D,d_v$, let $k_1,\dots,k_n\in\R^{D}$ be keys, $v_1,\dots,v_n\in\R^{d_v}$ values and $q\in\R^{D}$ a query. Softmax attention~\cite{vaswani} returns
+\begin{keywords}
+softmax attention, approximation theory, optimal recovery, query complexity, moment bounds
+\end{keywords}
+
+\section{Introduction}
+For keys $k_j\in\R^D$, values $v_j\in\R^{d_v}$ and a query $q$, a softmax attention head~\citep{vaswani} returns
 \begin{equation}
- O=\sum_{j=1}^np_jv_j,\qquad p_j=\frac{e^{s_j}}{Z},\qquad s_j=\ip{q}{k_j},\qquad Z=\sum_{j=1}^ne^{s_j}.\label{eq:attn}
+ O(q)=\sum_{j=1}^n p_jv_j,\qquad
+ p_j=\frac{\exp\ip q{k_j}}{Z},\qquad Z=\sum_{i=1}^n\exp\ip q{k_i}.
+ \label{eq:attention}
 \end{equation}
-Evaluating~\eqref{eq:attn} reads every key and every value. We study operators that read less and still \emph{know} how far they are from $O$.
+Suppose each cell of a partition reports its mean key, mean value and key--value covariance. The covariance captures the linear response to a query. What part of~\eqref{eq:attention} can no decoder recover?
 
-\begin{definition}[Certified operator]\label{def:cert}
-An operator reads a subset of the rows, together with summaries that were computed from the keys and values before the query was known, and returns a pair $(\Oh,\eta)$. It is \emph{$\varepsilon$-certified} if $\norm{\Oh-O}_2\le\eta\le\varepsilon$ for the keys, values and query at hand. No distribution is assumed: the bound $\eta$ is a deterministic function of what was read.
-\end{definition}
+\mfig[!htbp]{fig1_support}{Equal moments, different outputs. The signs give scalar values $\pm M_V$.
+Both planar blocks have mean zero, radius $\rho$, key covariance $\rho^2I/2$ and zero mixed moment.
+For a horizontal query the cube's values cancel at each score. The axis pairs respond at second order.
+Panel~(c) plots the axis response in dimensions $2,16,128$ and the zero response of the corresponding cubes. Circles mark half-height.}{fig:support}
 
-The paper answers one question: \emph{how much can an $\varepsilon$-certified operator save?} The answer is a dichotomy between keys and values, and, for keys, between high and low intrinsic dimension (Figure~\ref{fig:dichotomy}). It is organized around twelve theorems (Table~\ref{tab:roadmap}); every one is proved in full here.
+Rotate the square in Figure~\ref{fig:support}(b) clockwise by $45^\circ$, keeping each value attached to its key. The stored moments stay fixed. The positive values now receive the extreme scores, while both negative values receive score zero. Flipping all signs preserves the summaries and reverses the output, even with every key known.
 
-\mfig{fig0_dichotomy}{Map of the paper. A certificate must control the two factors of $O=\sum_C\pi_C\mu_C$ in~\eqref{eq:partition}: the masses $\pi_C=Z_C/Z$, which are exponentials of scores, and the means $\mu_C$, which are linear in the weights. Bold numerals are theorem numbers. Each column lists its theorems with the quantity they control; below the first rule, a consequence; below the second, in grey, a measurement from Section~\ref{sec:numerics} (Tables~\ref{tab:llm} and~\ref{tab:num}, with their qualifications; the skipped shares use the uncentred test at $\eres=0.05$ and 8{,}192 tokens). Left: ellipsoidal envelopes and low-rank Cauchy--Schwarz certificates pay a nuclear norm, and on balanced lattices below the crossover scale $n_-(d)$, for $\varepsilon\le M_V/(2\sqrt2)$, pruning and order-zero closure must read at least half the mass. Centre: on a sufficiently deep regular $d$-dimensional hierarchy the tree closes with frontier size bounded independently of $n$ at fixed score scale $\beta$; $n_+(d)$ is for order~$0$ in level order. Right: with exact scores the error of an unread value is linear in the weights, and in phase~II boundedly many reads reduce the $\ell_2$ norm of the unread weights by any prescribed factor, with high probability.}{fig:dichotomy}
-
-\paragraph{The potential and its phases (Section~\ref{sec:gibbs}).} The log-mass and mean value of $C$ are the value and gradient at zero of $\Psi_C(t)=\log\sum_{j\in C}e^{s_j+\ip t{v_j}}$. For independent Gaussian scores of dispersion $\sigma_n=\gamma\sqrt{2\log n}$, Theorem~\ref{thm:gibbs} puts the freezing of mass and squared mass strictly above $\gamma=1$ and $\gamma=1/2$, respectively. In between, mass is diffuse but boundedly many rows capture almost all squared mass with high probability. Without summaries a worst case forces all key reads and all but an $\varepsilon$-fraction of value reads (Theorem~\ref{thm:raw}).
-
-\paragraph{The barrier (Section~\ref{sec:barrier}).} The sharp root-mean-square floor for enclosing ellipsoids is $\norm{\Sigma_Q^{1/2}\Sigma_C^{1/2}}_*$, or $\sqrt{\reff}$ times the score spread (Theorem~\ref{thm:ell}). Given an envelope, the sharp two-point mass bracket has cubic width (Theorem~\ref{thm:bennett}). Rotary embeddings can turn one key direction into a pair per frequency (Theorem~\ref{thm:rope}). Even the best $GL(D)$ gauge pays the nuclear tail for Cauchy--Schwarz certification against a Frobenius tail for true error (Theorem~\ref{thm:gauge}); reuse of a neighbouring query loses coverage exponentially in an average tilted variance (Theorem~\ref{thm:tilt}).
-
-\paragraph{Escape I: values (Section~\ref{sec:values}).} With exact scores the value error is linear in the weights. Least squares minimizes the residual Gram matrix (Theorem~\ref{thm:ols}). It also removes every affine function of the keys from the weights: the error on a segment is at most a spectral norm times the distance of its unread weights to that space, computable without another key scan (Theorem~\ref{thm:spec}). In phase~II boundedly many reads reduce even the unprojected global $\ell_2$ norm by any prescribed factor while the $\ell_1$ norm stays at $1-o(1)$. The residual stream sets the unit of tolerance; a knapsack gives optimal thresholds (Theorem~\ref{thm:rms}).
-
-\paragraph{Escape II: low intrinsic dimension (Section~\ref{sec:fmm}).} Theorem~\ref{thm:frontier} certifies an arbitrary tree frontier with bounded minimax weights. Let nodes at depth $\ell$ have diameter at most $c_0R\,2^{-\ell/d}$ and put $\beta=\norm q_2R$. Given sufficient depth, Theorem~\ref{thm:manifold}(a) certifies $\varepsilon$ without a row read on a frontier of fewer than $2\max\{1,(c_0\beta/\theta^\star)^d\}$ nodes. Here $\theta^\star\asymp\varepsilon^{1/p}$ with $p=1,2,3$ set by closure order and value smoothness; the cubic rate comes from Theorem~\ref{thm:bennett}. For fixed $\beta$ the work is independent of $n$, and for $\beta=O(\sqrt{\log n})$ it is $O((\log n)^{d/2}\varepsilon^{-d/p})$. In part~(b) best-first pruning reads only a score shell. On balanced lattices the thresholds for reading half the mass under every rule and no rows in level order agree up to constants in the base of $n=b\,c^d$: at small tolerances $c\asymp\beta M_V/\varepsilon$ for order~$0$ and $c\asymp\beta\sqrt{dM_V/\varepsilon}$ for order~$1$ with ball envelopes. The product-lattice corollary instead uses exact masses and a nonnegative remainder: $c=\beta\sqrt{M_V/(6\varepsilon)}$ suffices for order~$1$.
-
-Section~\ref{sec:numerics} confirms the bounds numerically, and Section~\ref{sec:discussion} lists open problems.
-
-\begin{table}[t]\centering\small\setlength{\tabcolsep}{5pt}
-\caption{Roadmap. Lower bounds limit what any certificate of the stated family can save; escapes are constructive upper bounds with a proof of validity.}\label{tab:roadmap}
-\begin{tabular}{@{}rlll@{}}\toprule
- & Statement & Role & Quantity controlled\\\midrule
-\ref{thm:gibbs} & Double Gibbs transition, incl.\ criticality & phase diagram & $\sum_jp_j^a$, top-$K$ shares\\
-\ref{thm:raw} & Raw-cache minimax & lower bound & reads without summaries\\\addlinespace[2pt]
-\ref{thm:ell} & Schatten-1 ellipsoid floor, tightness & lower bound & envelope half-width\\
-\ref{thm:bennett} & Bennett--Chebyshev bracket & sharp two-sided & block partition function\\
-\ref{thm:rope} & Rotary harmonic dephasing & lower bound (rank) & Gram blocks of rotated keys\\
-\ref{thm:gauge} & $GL(D)$-gauge Frobenius--nuclear gap & lower bound & low-rank score certificates\\
-\ref{thm:tilt} & Query-tilt collapse of the Kish size & lower bound & reuse of a neighbouring query\\\addlinespace[2pt]
-\ref{thm:ols} & Simultaneous metric optimality of OLS & escape I & value closure\\
-\ref{thm:spec} & Projected spectral $\ell_2$ bound, phase-II separation & escape I & unread values\\
-\ref{thm:rms} & RMSNorm Jacobian, KKT allocation, joint lemma & escape I & tolerance and thresholds\\\addlinespace[2pt]
-\ref{thm:frontier} & Minimax frontier certification, node closures & escape II & arbitrary tree frontier\\
-\ref{thm:manifold} & Manifold complexity and dimensional crossover & escape II, matching & frontier size, $\ncrit(d)$\\\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Related work.} Fast multipole methods expand a smooth kernel about cluster centres~\cite{greengard,fgt}; attention variants built on them~\cite{fmmformer,fma} carry no certificate against the dense operator. Kernel density estimators~\cite{charikar}, their use for attention~\cite{kdeformer,hyperattention} and random features~\cite{performer} give randomized guarantees under conditions on the entries, which conditional lower bounds show to be necessary for subquadratic time~\cite{almansong}. Our lower bounds are unconditional and concern explicit families of deterministic certificates. The moment inequalities we use~\cite{bennett,hoeffding,samuelson,bhatiadavis,kantorovich,popoviciu} are classical; here they bracket a partition function. The random energy model is due to Derrida~\cite{derrida}; quantization rates of the kind in Lemma~\ref{lem:floor} are classical for measures~\cite{grafluschgy}.
-
-\paragraph{Notation.} $\norm{\cdot}_2$ is the Euclidean or spectral norm, $\norm{\cdot}_F$ the Frobenius norm, $\norm{\cdot}_*$ the nuclear (Schatten-1) norm. For a finite set $C$ of rows, $m=\abs C$, $\bar k_C$ and $\Sigma_C$ are the mean and covariance of its keys (with the uniform law on $C$), $\bar v_C$ the mean value, $\tilde k_j=k_j-\bar k_C$, $\tilde s_j=\ip q{\tilde k_j}$ and $\sigma_C^2(q)=q^\top\Sigma_Cq$. Throughout, $\phi(x)=\int_0^1(1-t)e^{tx}\,dt$ (equal to $(e^x-1-x)/x^2$ for $x\ne0$), which is positive and increasing, and $\xi(x)=e^x-1-x=x^2\phi(x)$. We write $\lceil x\rceil_+=\max\{0,\lceil x\rceil\}$.
-
-\section{The log-semiring potential and its phases}\label{sec:gibbs}
-\subsection{Mass, moments and cumulants}
-For a nonempty set $C$ of rows and a tilt $t\in\R^{d_v}$ define
-\begin{equation}
- \Psi_C(t)=\log\sum_{j\in C}e^{s_j+\ip t{v_j}},\qquad Z_C=e^{\Psi_C(0)},\qquad N_C=Z_C\nabla_t\Psi_C(0)=\sum_{j\in C}e^{s_j}v_j.\label{eq:tilt}
-\end{equation}
-The Hessian $\nabla_t^2\Psi_C(0)$ is the covariance of the values under the Gibbs law $e^{s_j}/Z_C$ on $C$, and $\Psi_C(0)=\max_a\{\sum_{j\in C}a_js_j+H(a)\}$ over probability vectors $a$ on $C$ with entropy $H$, since the difference between $\Psi_C(0)$ and the maximand is $\KL(a\,\|\,e^{s}/Z_C)\ge0$. Disjoint union adds the pair $(Z,N)$: in logarithmic coordinates the mass is combined by log-sum-exp and the numerator by ordinary addition at the same scale, giving the \emph{log-semiring} formulation. Hence for every partition $\mathcal P$ of the rows
-\begin{equation}
- O=\frac NZ=\sum_{C\in\mathcal P}\pi_C\,\mu_C,\qquad \pi_C=\frac{Z_C}{Z},\quad \mu_C=\frac{N_C}{Z_C}.\label{eq:partition}
-\end{equation}
-The mass of a block is governed by the cumulant generating function of its centred scores,
-\begin{equation}
- \kappa_C(q)=\log\frac1m\sum_{j\in C}e^{\tilde s_j}\ \ge0,\qquad \log Z_C=\log m+\ip q{\bar k_C}+\kappa_C(q),\label{eq:cgf}
-\end{equation}
-where $\kappa_C\ge0$ by Jensen's inequality. An operator that does not score the rows of $C$ must bound $\kappa_C(q)$ from a summary.
-
-\subsection{The double Gibbs transition}
-How many rows carry the mass? The Gaussian random energy model~\cite{derrida} answers exactly, and the answer depends on which power of the weights is summed.
-
-\begin{theorem}[Double Gibbs transition]\label{thm:gibbs}
-For each $n\ge2$ let $G_1,\dots,G_n$ be independent standard normal variables, $s_j=\mu_n+\sigma_nG_j$ with $\sigma_n\ge0$, and suppose $\gamma_n=\sigma_n/\sqrt{2\log n}\to\gamma\in[0,\infty)$. For $a>0$ put $Z_a=\sum_je^{a(s_j-\mu_n)}$, call $\sum_{j\in S}e^{a(s_j-\mu_n)}/Z_a$ the \emph{$a$-share} of a set $S$ of rows, and let $T_K$ be the set of the $K$ largest scores. Let $F(r)=1+r^2$ for $r\le1$ and $F(r)=2r$ for $r\ge1$.
-\begin{enumerate}
-\item \textup{(Free energy.)} $\log Z_a/\log n\to F(a\gamma)$ in probability.
-\item \textup{(Diffuse phase, including criticality.)} If $a\gamma\le1$, then for every fixed $K$ the $a$-share of $T_K$ tends to $0$ in probability.
-\item \textup{(Frozen phase.)} If $a\gamma>1$, then for all $\epsilon,\delta>0$ there are $K$ and $n_0$, depending only on $\epsilon$, $\delta$ and the sequence $(a\gamma_n)$, such that for all $n\ge n_0$ the $a$-share of $T_K$ is at least $1-\epsilon$ with probability at least $1-\delta$.
-\item \textup{(Three phases.)} With $p_j=e^{s_j}/Z$, the participation ratio $\PR=(\sum_jp_j^2)^{-1}$ satisfies $\log\PR/\log n\to2F(\gamma)-F(2\gamma)$ in probability, and:
-\end{enumerate}
-\begin{center}\small
-\begin{tabular}{@{}llll@{}}\toprule
-Phase & Mass $\sum_jp_j$ ($a=1$) & Squared mass $\sum_jp_j^2$ ($a=2$) & $\lim\log_n\PR$\\\midrule
-I: $0\le\gamma^2<1/4$ & diffuse & diffuse & $1-2\gamma^2$\\
-II: $1/4<\gamma^2<1$ & diffuse & frozen & $2(1-\gamma)^2$\\
-III: $\gamma^2>1$ & frozen & frozen & $0$\\\bottomrule
-\end{tabular}
-\end{center}
-Here \emph{diffuse} and \emph{frozen} refer to \textup{(ii)} and \textup{(iii)}. At $\gamma^2=1/4$ the squared mass, and at $\gamma^2=1$ the mass, is still diffuse.
-\end{theorem}
-\begin{proof}
-Write $r_n=a\gamma_n\to r=a\gamma$, $\lambda_n=\sqrt{2\log n}$ and $w_j=e^{a\sigma_nG_j}$, so that $Z_a=\sum_jw_j$ and $a\sigma_n\lambda_n=2r_n\log n$.
-
-\emph{Step 1: upper bound in \textup{(i)}.} For $t=1/\max\{1,r_n\}$, subadditivity of $x^t$ gives $\E Z_a^t\le n\,\E e^{ta\sigma_nG_1}=n^{1+t^2r_n^2}=n^{tF(r_n)}$. By Markov's inequality $\Prob(Z_a\ge n^{F(r)+\eta})\le n^{t(F(r_n)-F(r)-\eta)}\to0$ for every $\eta>0$, since $F$ is continuous and $t$ stays bounded away from zero.
-
-\emph{Step 2: lower bound in \textup{(i)}.} Fix $0\le x<x+h<1$ and let $N$ be the number of $j$ with $G_j/\lambda_n\in[x,x+h]$. Its mean is at least $n\,h\lambda_n\,(2\pi)^{-1/2}e^{-(x+h)^2\lambda_n^2/2}=h\sqrt{\log n/\pi}\;n^{1-(x+h)^2}\to\infty$. A binomial variable has variance at most its mean, so $\Prob(N<\E N/2)\le4/\E N\to0$ by Chebyshev's inequality. Each counted row has $w_j\ge e^{a\sigma_n\lambda_nx}=n^{2r_nx}$. Hence, with probability tending to one, $\log Z_a/\log n\ge1-(x+h)^2+2r_nx$. Letting $n\to\infty$, then $h\downarrow0$, and maximizing $1-x^2+2rx$ over $x\in[0,1)$ (at $x=r$ if $r<1$, and as $x\uparrow1$ otherwise) gives the lower limit $F(r)$.
-
-\emph{Step 3: \textup{(ii)} for $r<1$.} Choose $\eta>0$ so that $2r(1+\eta)<F(r)-\eta$, possible since $F(r)-2r=(1-r)^2$. As $\Prob(\max_jG_j>(1+\eta)\lambda_n)\le n^{1-(1+\eta)^2}\to0$, with high probability the $a$-share of $T_K$ is at most $K n^{2r_n(1+\eta)-F(r)+\eta}\to0$ by~(i).
-
-\emph{Step 4: the extremal process.} The exponent does not decide the remaining cases. Let $\varphi$ and $\Phi$ be the standard normal density and distribution function, for $n>2$ define $u=u_n>0$ by $n(1-\Phi(u))=1$, and put $X_j=u(G_j-u)$ and $t_n=a\sigma_n/u$. Then $w_j=e^{a\sigma_nu}e^{t_nX_j}$, so shares are those of the weights $w_j'=e^{t_nX_j}$. The Mills-ratio bounds $\frac{u}{1+u^2}\varphi(u)\le1-\Phi(u)\le\varphi(u)/u$ hold for $u>0$ (integrate $\varphi(t)\le(t/u)\varphi(t)$ over $t\ge u$ for the upper bound and $\frac{d}{dt}\bigl[-\frac{t}{1+t^2}\varphi(t)\bigr]\le\varphi(t)$ for the lower). With $c_n=n\varphi(u)/u$ they give $1\le c_n\le1+u^{-2}$, hence $u_n\to\infty$, $\log n=u^2/2+\log u+O(1)$, $u_n/\lambda_n\to1$ and $t_n\to r$. Since $X_j$ has density $u^{-1}\varphi(u+x/u)=u^{-1}\varphi(u)e^{-x-x^2/(2u^2)}$, for every measurable $A\subseteq\R$ and $f\ge0$
-\begin{equation}
- \E\sum_{j:\,X_j\in A}f(X_j)=\int_Af(x)\,c_n\,e^{-x-x^2/(2u^2)}\,dx,\qquad 1\le c_n\le2\ \text{ for large }n.\label{eq:intensity}
-\end{equation}
-
-\emph{Step 5: \textup{(iii)}.} Let $r>1$ and choose $\kappa>0$ and $D<\infty$ with $1+\kappa\le t_n\le D$ for large $n$. By~\eqref{eq:intensity} and dominated convergence the expected number of points in $[-L,0]$ tends to $e^L-1$; the probability that there is none is $(1-\Prob(X_1\in[-L,0]))^n\le\exp(-\E\#\{j:X_j\in[-L,0]\})$. Choose $L$ so that this is below $\delta/3$ for large $n$; on the complementary event $\sum_jw_j'\ge e^{-DL}$. Again by~\eqref{eq:intensity},
-\[
- \E\!\!\sum_{j:\,X_j<-T}\!\!w_j'\le2\int_{-\infty}^{-T}e^{(t_n-1)x}\,dx\le\frac{2e^{-\kappa T}}{\kappa},\qquad \E\,\#\{j:X_j\ge-T\}\le2\int_{-T}^\infty e^{-x}\,dx=2e^{T}.
-\]
-Choose $T$ so that Markov's inequality bounds the probability that the first sum exceeds $\epsilon e^{-DL}$ by $\delta/3$, and then $K$ so that $2e^T/K\le\delta/3$. Outside the three exceptional events, $T_K$ contains every row with $X_j\ge-T$, and the rows outside $T_K$ have total weight at most $\epsilon e^{-DL}\le\epsilon\sum_jw_j'$.
-
-\emph{Step 6: \textup{(ii)} for $r=1$.} Now $t_n\to1$. For fixed $L$ let $S_L=\sum_{j:X_j\in[-L,0]}w_j'$. By~\eqref{eq:intensity}, $\E S_L=\int_{-L}^0c_ne^{(t_n-1)x-x^2/(2u^2)}dx\to L$, and since the summands are independent, $\Var S_L\le\E\sum_jw_j'^2\mathbf 1[X_j\le0]\le2\int_{-\infty}^0e^{(2t_n-1)x}dx\le4$ once $t_n\ge3/4$. Chebyshev's inequality gives $\limsup_n\Prob(S_L\le L/2)\le16/L^2$, so $\sum_jw_j'\to\infty$ in probability. On the other hand $\Prob(\max_jX_j>A)\le2e^{-A}$ by~\eqref{eq:intensity}, so $\max_jw_j'\le e^{2A}$ with probability at least $1-2e^{-A}$ for large $n$. Hence $K\max_jw_j'/\sum_jw_j'\to0$ in probability for every fixed $K$.
-
-\emph{Step 7: \textup{(iv)}.} $\PR=Z_1^2/Z_2$, so the limit is $2F(\gamma)-F(2\gamma)$ by~(i), which equals $1-2\gamma^2$, $2(1-\gamma)^2$ and $0$ on the three ranges. The entries of the table are (ii) and (iii) for $a=1$ (critical value $\gamma=1$) and $a=2$ (critical value $\gamma=\tfrac12$); the sets $T_K$ are the same for both.
-\end{proof}
-
-\mfig{fig1_gibbs_transition}{The double Gibbs transition of Theorem~\ref{thm:gibbs}. (a)~Exponents of the mass, $F(\gamma)=\lim\log Z_1/\log n$, and of the squared mass, $\tfrac12F(2\gamma)=\lim\log Z_2^{1/2}/\log n$. Each annealed parabola (dashed beyond its range) is tangent to the ray $2\gamma$, the exponent of the largest weight, and follows it from the point of contact: the squared mass freezes for $\gamma^2>\tfrac14$, the mass for $\gamma^2>1$. The shaded gap is $\tfrac12\lim\log_n\PR$. (b)~The participation exponent $2F(\gamma)-F(2\gamma)$ in the three phases.}{fig:gibbs}
-Step~5 proves tightness of the mass near the maximum, not convergence to a single winner, and Step~6 shows that a vanishing participation exponent at $\gamma=1$ does not mean bounded support. The mass ($a=1$) governs what a top-$K$ rule discards: in phases~I and~II even an oracle top-$K$ loses asymptotically everything. The squared mass ($a=2$) governs the size of a signed sum $\sum_jp_jx_j$: for $x_j$ conditionally independent, centred and of unit variance given the scores its conditional variance is $\sum_jp_j^2$. Phase~II is therefore the regime in which a head needs a few individually addressed rows \emph{and} a diffuse remainder (Figure~\ref{fig:gibbs}); Section~\ref{sec:values} turns this into a certificate. Diffuse weights alone do not imply a Gaussian remainder: equal copies of the scalar keys $\{-1,1\}$ have moment generating function $\cosh q\ne e^{q^2/2}$.
-
-\subsection{What must be read without summaries}
-\begin{theorem}[Raw-cache minimax]\label{thm:raw}
-Let $n$ be even and $0\le\epsilon<\tfrac12$. A deterministic algorithm knows $q$ and adaptively reads individual coordinates of the keys and of the values, at a cost of $c_K\ge0$ per key coordinate and $c_V\ge0$ per value coordinate; arithmetic is free, and nothing else about the instance is known in advance. It must return $\Oh$ with $\max_c\abs{\Oh_c-O_c}\le\epsilon$ for all values with $\abs{v_{jc}}\le1$ and all keys in a domain $\mathcal K\subseteq\R^{D}$ that contains $0$ and, for each coordinate $c$, a vector $x_ce_c$ with $q_cx_c=u$, where $(e^u-1)/(n-1+e^u)>2\epsilon$. Then the least worst-case cost is exactly
-\begin{equation}
- n\,D\,c_K+\bigl(n-\lfloor\epsilon n\rfloor\bigr)\,d_v\,c_V.\label{eq:cold}
-\end{equation}
-\end{theorem}
-\begin{proof}
-\emph{Lower bound.} Run the algorithm on the instance $I_0$ with all keys $0$, half of the value rows equal to $+\mathbf 1$ and half to $-\mathbf 1$; its output is $O=0$. Suppose key coordinate $(j,c)$ is not read. Replacing it by $x_c$ gives an instance with the same transcript, hence the same answer $\Oh$, whose row $j$ has score $u$ and all other rows score $0$. Since the values sum to zero, its output is $v_j(e^u-1)/(n-1+e^u)$, at distance more than $2\epsilon$ from $0$ in every coordinate, so $\Oh$ errs by more than $\epsilon$ on one of the two instances. Hence all $nD$ key coordinates are read on $I_0$. Suppose next that $w_c$ entries of value column $c$ are not read on $I_0$. Setting them all to $+1$, or all to $-1$, gives two instances with the transcript of $I_0$ whose outputs, with uniform weights, differ by $2w_c/n$ in coordinate $c$; so $2w_c/n\le2\epsilon$ and $w_c\le\lfloor\epsilon n\rfloor$. Both costs are incurred on the same transcript.
-
-\emph{Upper bound.} Read every key, compute all $p_j$, and read the values of all rows except the $\lfloor\epsilon n\rfloor$ rows of smallest probability, returning $\Oh=\sum_{j\ \mathrm{read}}p_jv_j$. The discarded rows have total probability at most $\lfloor\epsilon n\rfloor/n\le\epsilon$ and entries in $[-1,1]$.
-\end{proof}
-Without state built before the query arrives, nothing can be saved on keys and only an $\epsilon$-fraction on values. Everything below concerns summaries: what they must contain, and what they can certify.
-
-\section{The nuclear-norm barrier for certified key summaries}\label{sec:barrier}
-A \emph{key-side} certificate skips the scores of a block $C$. Here we study certificates using an \emph{envelope}: numbers $\ell\le\tilde s_j\le u$ valid for every row, computed from a summary and $q$. Obtaining the envelope can be expensive (Theorems~\ref{thm:ell}, \ref{thm:rope}, \ref{thm:gauge}); using it is cheap (Theorem~\ref{thm:bennett}). The attention of another query is no substitute (Theorem~\ref{thm:tilt}).
-
-\subsection{Every enclosing ellipsoid pays the nuclear norm}
-For $M\succ0$ let $\mathcal E(c,M)=\{x:(x-c)^\top M^{-1}(x-c)\le1\}$. Its support function is $\max_{x\in\mathcal E(c,M)}\ip q{x-c}=(q^\top Mq)^{1/2}$, so an ellipsoid containing $C$ yields the envelope $\abs{\ip q{k_j-c}}\le(q^\top Mq)^{1/2}$. Balls are special cases; coordinate boxes form a different family~\cite{todd}.
-
-\begin{theorem}[Schatten-1 floor and its tightness]\label{thm:ell}
-Let $C$ be a finite set of keys, or more generally a probability law on $\R^{D}$ with finite second moment, with mean $\bar k_C$ and covariance $\Sigma_C$, and let $\mathcal E(c,M)$ contain it. For random queries with second moment $\Sigma_Q=\E[qq^\top]$,
-\begin{equation}
- \bigl(\E_q\,q^\top Mq\bigr)^{1/2}=\bigl(\tr\Sigma_QM\bigr)^{1/2}\ \ge\ \bigl\|\Sigma_Q^{1/2}\Sigma_C^{1/2}\bigr\|_*=\sum_a\mu_a^{1/2}=\sqrt{\reff}\,\bigl(\E_q\,\sigma_C^2(q)\bigr)^{1/2},\label{eq:floor}
-\end{equation}
-where $\reff=1$ by convention if $P=0$, $\mu_a$ are the eigenvalues of $P=\Sigma_Q^{1/2}\Sigma_C\Sigma_Q^{1/2}$ and, for $P\ne0$, $\reff=(\sum_a\mu_a^{1/2})^2/\sum_a\mu_a\in[1,\rank P]$. The bound is attained: if $\Sigma_Q,\Sigma_C\succ0$, $\nu=\tr P^{1/2}$ and $f_a$ are orthonormal eigenvectors of $P$, the law with mass $\mu_a^{1/2}/(2\nu)$ at each of the $2D$ points $\bar k_C\pm(\nu\mu_a^{1/2})^{1/2}\,\Sigma_Q^{-1/2}f_a$ has mean $\bar k_C$ and covariance $\Sigma_C$ and lies on the boundary of $\mathcal E(\bar k_C,M^\star)$, $M^\star=\nu\,\Sigma_Q^{-1/2}P^{1/2}\Sigma_Q^{-1/2}$, for which $\tr\Sigma_QM^\star=\nu^2$.
-\end{theorem}
-\begin{proof}
-Averaging the containment $(k-c)^\top M^{-1}(k-c)\le1$ over the law gives $1\ge\tr(M^{-1}\Sigma_C)+(\bar k_C-c)^\top M^{-1}(\bar k_C-c)\ge\tr(M^{-1}\Sigma_C)$. Put $A=\Sigma_Q^{1/2}M^{1/2}$ and $B=M^{-1/2}\Sigma_C^{1/2}$, so that $\norm A_F^2=\tr\Sigma_QM$, $\norm B_F^2=\tr(M^{-1}\Sigma_C)\le1$ and $AB=\Sigma_Q^{1/2}\Sigma_C^{1/2}$. If $AB=U\,\diag(s)\,W^\top$ is a singular value decomposition, then $\norm{AB}_*=\tr(U^\top ABW)=\ip{A^\top U}{BW}_F\le\norm A_F\norm B_F$. Hence $\norm{\Sigma_Q^{1/2}\Sigma_C^{1/2}}_*\le(\tr\Sigma_QM)^{1/2}$. The singular values of $\Sigma_Q^{1/2}\Sigma_C^{1/2}$ are $\mu_a^{1/2}$, and $\E_q\sigma_C^2(q)=\tr\Sigma_Q\Sigma_C=\sum_a\mu_a$; the range of $\reff$ follows from $\sum_a\mu_a\le(\sum_a\mu_a^{1/2})^2\le\rank(P)\sum_a\mu_a$.
-
-For tightness put $g_a=\Sigma_Q^{-1/2}f_a$, so that $\Sigma_C=\Sigma_Q^{-1/2}P\,\Sigma_Q^{-1/2}=\sum_a\mu_ag_ag_a^\top$. The stated law is symmetric about $\bar k_C$ and has covariance $\sum_a(\mu_a^{1/2}/\nu)\,\nu\mu_a^{1/2}\,g_ag_a^\top=\Sigma_C$; its masses sum to $\sum_a\mu_a^{1/2}/\nu=1$. Since $(M^\star)^{-1}=\nu^{-1}\Sigma_Q^{1/2}P^{-1/2}\Sigma_Q^{1/2}$, each atom $x$ satisfies $(x-\bar k_C)^\top(M^\star)^{-1}(x-\bar k_C)=\nu\mu_a^{1/2}\cdot\nu^{-1}f_a^\top P^{-1/2}f_a=1$, and $\tr\Sigma_QM^\star=\nu\tr P^{1/2}=\nu^2$.
-\end{proof}
-
-\mfig{fig2_schatten_floor}{The floor of Theorem~\ref{thm:ell} for a block $C$ of 64 keys in the plane and unit queries of uniform direction, $\Sigma_Q=\tfrac12I$. (a)~The coordinate box, the enclosing ball, the enclosing Mahalanobis ellipse $M\propto\Sigma_C$ and the enclosing ellipse $M\propto\Sigma_C^{1/2}$. The half-width of an envelope along $q$ is the distance from $\bar k_C$ to its supporting line with normal $q$, which is $h_M(q)=(q^\top Mq)^{1/2}$ for an ellipsoid. Shaded: $\mathcal E(\bar k_C,M^\star)$ with the four atoms of the extremal law (areas are masses); that law has the covariance of $C$ and lies on the boundary of $\mathcal E(\bar k_C,M^\star)$, in which $C$ itself does not fit. (b)~Half-widths over all directions of $q$, in units of the root-mean-square spread $(\E_q\sigma_C^2(q))^{1/2}$. (c)~Their root mean squares over $q$. Every enclosing ellipsoid lies above the level $\sqrt{\reff}$ of $M^\star$. The bound concerns the mean over queries: in single directions an enclosing ellipsoid can fall below it.}{fig:ellipsoid}
-The floor is expressed in units of the true score spread of the block (Figure~\ref{fig:ellipsoid}): whatever its shape, an ellipsoid pays at least $\sqrt{\reff}$ times that spread, the square root of a nuclear-to-Frobenius dimension, and for positive definite moments no larger moment-only bound is possible. Two consequences are used below. First, for isotropic queries the extremal law uses $M\propto\Sigma_C^{1/2}$ on the key span; the Mahalanobis shape $M=t\,\Sigma_C$ encloses $C$ only if $t\ge\rank\Sigma_C$ (average the containment), and then pays at least $\sqrt{\rank\Sigma_C}$ times the spread. Second, a block whose covariance is nonzero and isotropic on a $d$-dimensional subspace has $\reff=d$ for isotropic queries of that subspace: the overshoot is $\sqrt d$, and Section~\ref{sec:fmm} shows what this costs.
-
-\subsection{Given an envelope, the mass bracket is sharp}
-\begin{theorem}[Bennett--Chebyshev bracket]\label{thm:bennett}
-Let the centred scores $\tilde s_j$ of a block of $m\ge2$ rows have variance $\sigma^2=\sigma_C^2(q)>0$ and lie in $[\ell,u]$, $\ell<0<u$. Put $u_c=\min(u,\sigma\sqrt{m-1})$, $\ell_c=\max(\ell,-\sigma\sqrt{m-1})$ and
-\begin{equation}
- B(a)=\log\Bigl(\frac{a^2}{a^2+\sigma^2}\,e^{-\sigma^2/a}+\frac{\sigma^2}{a^2+\sigma^2}\,e^{a}\Bigr),\qquad a\ne0,\label{eq:bennett}
-\end{equation}
-the logarithm of the moment generating function at $1$ of the mean-zero law on the two points $\{a,-\sigma^2/a\}$ with variance $\sigma^2$.
-\begin{enumerate}
-\item \textup{(Caps.)} $\ell_c\le\tilde s_j\le u_c$ for all $j$, and $\sigma^2\le\abs{\ell_cu_c}$.
-\item \textup{(Bracket.)} $B(\ell_c)\le\kappa_C(q)\le B(u_c)$. Each side is attained by a two-point law on $[\ell_c,u_c]$ with mean zero and variance $\sigma^2$, so neither can be improved over the laws with this mean, variance and support.
-\item \textup{(Explicit width.)} $\log(1+\sigma^2\phi(\ell_c))\le B(\ell_c)$ and $B(u_c)\le\min\{u_c,\log(1+\sigma^2\phi(u_c))\}$, hence
-\begin{equation}
- 0\le B(u_c)-B(\ell_c)\le\sigma^2\bigl(\phi(u_c)-\phi(\ell_c)\bigr)\le2(\sinh\theta-\theta)\qquad\text{whenever }[\ell_c,u_c]\subseteq[-\theta,\theta].\label{eq:widthbound}
-\end{equation}
-\item \textup{(Cubic width.)} With $\Delta=u_c-\ell_c$, as $\Delta\to0$,
-\begin{equation}
- B(u_c)-B(\ell_c)=\frac{\sigma^2\Delta}{6}\Bigl(1-\frac{\sigma^2}{\abs{\ell_cu_c}}\Bigr)+O(\Delta^4).\label{eq:width}
-\end{equation}
-\end{enumerate}
-For $\sigma=0$ (including $m=1$), all centred scores vanish; set $\ell_c=u_c=0$ and both bracket endpoints to $\kappa_C(q)=0$.
-\end{theorem}
-\begin{proof}
-Write $x_j=\tilde s_j$, so that $\sum_jx_j=0$ and $\sum_jx_j^2=m\sigma^2$.
-
-(i) By the Cauchy--Schwarz inequality on the other $m-1$ terms, $m\sigma^2\ge x_i^2+x_i^2/(m-1)$, that is $\abs{x_i}\le\sigma\sqrt{m-1}$ (Samuelson's inequality~\cite{samuelson}). Averaging $(u_c-x_j)(x_j-\ell_c)\ge0$ gives $\sigma^2\le-\ell_cu_c$~\cite{bhatiadavis}. Consequently $x_-:=-\sigma^2/u_c\in[\ell_c,0)$ and $x_+:=-\sigma^2/\ell_c\in(0,u_c]$.
-
-(ii) For either endpoint $a\in\{\ell_c,u_c\}$ set $t=-\sigma^2/a$ and
-\[
- Q_a(x)=e^t\bigl(1+(x-t)+(x-t)^2\phi(a-t)\bigr).
-\]
-Replacing $\phi(a-t)$ by $\phi(x-t)$ gives $e^x$. Thus $Q_a$ agrees with the exponential at $t,a$ and, by monotonicity of $\phi$, majorizes it for $x\le a$ and minorizes it for $x\ge a$. Its mean depends only on the first two moments, so it equals its mean under the two-point law of~\eqref{eq:bennett}, namely $e^{B(a)}$. Both laws are supported in $[\ell_c,u_c]$ by~(i); this proves both bounds and their attainment~\cite{bennett}.
-
-(iii) Use the same comparison with $t=0$ on the two extremal laws. This gives $e^{B(u_c)}\le1+\sigma^2\phi(u_c)$ and $e^{B(\ell_c)}\ge1+\sigma^2\phi(\ell_c)\ge1$; also $B(u_c)\le u_c$ by support. Therefore $B(u_c)-B(\ell_c)\le\log\frac{1+\sigma^2\phi(u_c)}{1+\sigma^2\phi(\ell_c)}\le\sigma^2(\phi(u_c)-\phi(\ell_c))$. If $[\ell_c,u_c]\subseteq[-\theta,\theta]$ then $\sigma^2\le\theta^2$ by~(i) and $\phi(u_c)-\phi(\ell_c)\le\phi(\theta)-\phi(-\theta)=2(\sinh\theta-\theta)/\theta^2$.
-
-(iv) The mean-zero law on $\{a,-\sigma^2/a\}$ satisfies $X^2=(a-\sigma^2/a)X+\sigma^2$, so its third moment is $\sigma^2(a-\sigma^2/a)$. Both atoms have modulus at most $\Delta$ for $a\in\{\ell_c,u_c\}$ by~(i), and the cumulant expansion gives $B(a)=\frac{\sigma^2}2+\frac{\sigma^2}6\bigl(a-\frac{\sigma^2}a\bigr)+O(\Delta^4)$. Subtract the values at $u_c$ and $\ell_c$ and use $u_c\ell_c<0$.
-\end{proof}
-\mfig{fig3_bennett_bracket}{The bracket of Theorem~\ref{thm:bennett}. (a)~On $[\ell_c,u_c]$ the exponential lies between the quadratic $Q_+$, which touches it at $x_-=-\sigma^2/u_c$ and meets it at $u_c$, and the quadratic $Q_-$, which touches it at $x_+=-\sigma^2/\ell_c$ and meets it at $\ell_c$. The mean of a quadratic depends on two moments only, and equals the height at $0$ of the chord through the two atoms of the extremal law (areas are masses); the bar is the resulting bracket for $e^{\kappa_C}$. Here $\ell_c=-2$, $u_c=1.6$ and $\sigma^2=1$. (b)~The width $B(u_c)-B(\ell_c)$ as the scores are rescaled: cubic in the range, with the constant of~\eqref{eq:width} (dashed), against the width $\Delta^2/8$ obtained from the range alone. The circle is the instance of~(a).}{fig:bennett}
-The bracket is cubic in the scale of the block (Figure~\ref{fig:bennett}), against a width $\Delta^2/8$ from the range alone~\cite{hoeffding}, and it closes when $\sigma^2=\abs{\ell_cu_c}$, where the statistics determine the score law. The sharpness in~(ii) is over probability laws, not necessarily uniform samples of a prescribed size.
-
-\subsection{Rotary embeddings can raise the rank to be enclosed}
-Rotary position embeddings~\cite{rope} rotate the $f$-th coordinate plane of the key at position $j$ by the angle $j\omega_f$. Write $R(\varphi)=\cos\varphi\,I+\sin\varphi\,J$ with $J=\bigl(\begin{smallmatrix}0&-1\\1&0\end{smallmatrix}\bigr)$, and for $z=x+\mathrm iy\in\mathbb C$ let $\mathcal R(z)=xI+yJ$, equal to $\abs z\,R(\arg z)$ for $z\ne0$. Every real $2\times2$ matrix splits orthogonally as $A=A^++A^-$ with $A^+\in\operatorname{span}(I,J)$ and $A^-$ symmetric and traceless.
-
-\begin{theorem}[Rotary harmonic dephasing]\label{thm:rope}
-Let $D$ be even, $0\le j<n$, $k_j=R_jk_j^{\mathrm{pre}}$ with $R_j=\bigoplus_{f=1}^{D/2}R(j\omega_f)$, and suppose the pre-rotary keys have position-independent second moments: $\E[k^{\mathrm{pre}}_{j,f}(k^{\mathrm{pre}}_{j,f'})^\top]=M_{ff'}\in\R^{2\times2}$ for all positions $j$. Let $G(n)=\frac1n\sum_{j<n}k_jk_j^\top$ have blocks $G_{ff'}(n)$, and let $D_n(\Omega)=\frac1n\sum_{j<n}e^{\mathrm ij\Omega}$, so that $\abs{D_n(\Omega)}=\abs{\sin(n\Omega/2)}/(n\abs{\sin(\Omega/2)})$ for $\Omega\notin2\pi\mathbb Z$.
-\begin{enumerate}
-\item $\tr G_{ff}(n)=\frac1n\sum_{j<n}\norm{k^{\mathrm{pre}}_{j,f}}_2^2$ for every realization: rotation moves no energy between planes.
-\item $\E\,G_{ff'}(n)=\mathcal R\bigl(D_n(\omega_f-\omega_{f'})\bigr)M_{ff'}^++\mathcal R\bigl(D_n(\omega_f+\omega_{f'})\bigr)M_{ff'}^-$ for all $f,f'$.
-\item $\E\,G_{ff}(n)=\tfrac12\tr(M_{ff})\,I_2+E_f(n)$ with $\norm{E_f(n)}_F=\abs{D_n(2\omega_f)}\,\norm{M_{ff}-\tfrac12\tr(M_{ff})I_2}_F$; the expected block is isotropic whenever $D_n(2\omega_f)=0$, that is, $n\omega_f\in\pi\mathbb Z$ and $\omega_f\notin\pi\mathbb Z$. For $f\ne f'$,
-\[
- \norm{\E\,G_{ff'}(n)}_F^2=\abs{D_n(\omega_f-\omega_{f'})}^2\norm{M_{ff'}^+}_F^2+\abs{D_n(\omega_f+\omega_{f'})}^2\norm{M_{ff'}^-}_F^2.
-\]
-\end{enumerate}
-In particular, for a constant pre-rotary key $k_j^{\mathrm{pre}}=\mu\ne0$, whose Gram matrix has rank one, $G(n)$ restricted to a set $\mathcal F$ of planes equals $\bigoplus_{f\in\mathcal F}\tfrac12\norm{\mu_f}_2^2I_2$, of rank $2\,\abs{\{f\in\mathcal F:\mu_f\ne0\}}$, whenever $D_n(2\omega_f)=0$ for every $f\in\mathcal F$ and $D_n(\omega_f\pm\omega_{f'})=0$ for all distinct $f,f'\in\mathcal F$.
-\end{theorem}
-\begin{proof}
-(i) $\tr(R\,xx^\top R^\top)=\norm x_2^2$ for a rotation $R$. (ii) By stationarity,
-\[
- \E\,G_{ff'}(n)=\frac1n\sum_{j<n}R(j\omega_f)\,M_{ff'}\,R(-j\omega_{f'}) .
-\]
-Elements of $\operatorname{span}(I,J)$ commute with $J$, and symmetric traceless matrices anticommute with it, so $A^+R(\varphi)=R(\varphi)A^+$ and $A^-R(\varphi)=R(-\varphi)A^-$. Hence $R(\varphi)A^+R(-\varphi')=R(\varphi-\varphi')A^+$ and $R(\varphi)A^-R(-\varphi')=R(\varphi+\varphi')A^-$, and $\frac1n\sum_{j<n}R(j\Omega)=\mathcal R(D_n(\Omega))$. (iii) $M_{ff}$ is symmetric, so $M_{ff}^+=\frac12\tr(M_{ff})I_2$ and $E_f(n)=\mathcal R(D_n(2\omega_f))M_{ff}^-$; multiplication by $\mathcal R(z)$ scales the Frobenius norm by $\abs z$. Left multiplication by $\mathcal R(z)$ preserves both orthogonal summands, so their squared norms add. For a constant key $G(n)$ equals its expectation, which gives the last claim.
-\end{proof}
-\mfig{fig4_rope_dephasing}{Rotary dephasing (Theorem~\ref{thm:rope}). (a)~The partial sums $n\,D_n(\Omega)=\sum_{j<n}e^{\mathrm ij\Omega}$ of unit phasors ($\Omega\notin2\pi\mathbb Z$) lie on a circle through the origin of diameter $1/\abs{\sin(\Omega/2)}$, whence $\abs{D_n(\Omega)}\le1/(n\abs{\sin(\Omega/2)})$. (b)~The factor $\abs{D_n(2\omega_f)}$ of part~(iii), the anisotropy left in the Gram block of plane $f$ at context length $n$, for $\omega_f=\Theta^{-2f/D}$. Its continuous interpolation first vanishes on the line $n\omega_f=\pi$, which advances by $(D\ln2)/(2\ln\Theta)$ planes with each doubling of $n$.}{fig:rope}
-For $0<\omega_f\le1$ a plane begins to dephase near $n\omega_f=\pi$ (Figure~\ref{fig:rope}); two planes decouple when both $n\abs{\sin((\omega_f\pm\omega_{f'})/2)}$ are large. For geometric frequencies the front thus advances logarithmically. This can raise the Gram rank, but need not increase the effective dimension of the centred covariance in~\eqref{eq:floor}.
-
-\subsection{The best low-rank score certificate pays the nuclear tail}
-A second family of key-side certificates reads $r<D$ coordinates of every key and bounds the unread remainder of each score by the Cauchy--Schwarz inequality. Attention is invariant under the gauge group $(q,k)\mapsto(G^\top q,G^{-1}k)$, $G\in GL(D)$, so the coordinates may be chosen freely; the next theorem optimizes over all of them.
-
-\begin{theorem}[Gauge-optimal truncation]\label{thm:gauge}
-Let $q$ and $k$ be independent with second moments $M_Q,M_K\succ0$, and let $S=M_Q^{1/2}M_K^{1/2}=\Phi\,\diag(\lambda)\,\Psi^\top$ be a singular value decomposition, $\lambda_1\ge\dots\ge\lambda_{D}>0$. For an integer $0\le r<D$ take any $A$ of rank at most $r$, any factorization $I-A=BC^\top$, and the certificate $\abs{q^\top k-q^\top Ak}\le\norm{B^\top q}_2\norm{C^\top k}_2=:\Delta(q,k)$. Then
-\begin{equation}
- \bigl(\E\,\Delta(q,k)^2\bigr)^{1/2}\ \ge\ \sum_{i>r}\lambda_i,\qquad\text{while}\qquad\min_{\rank A\le r}\bigl(\E\,(q^\top k-q^\top Ak)^2\bigr)^{1/2}=\Bigl(\sum_{i>r}\lambda_i^2\Bigr)^{1/2}.\label{eq:gauge}
-\end{equation}
-Both are attained, for every $r$ at once, by truncating the balanced coordinates $\tilde q=\diag(\lambda)^{1/2}\Phi^\top M_Q^{-1/2}q$ and $\tilde k=\diag(\lambda)^{1/2}\Psi^\top M_K^{-1/2}k$, which preserve every score and satisfy $\E\,\tilde q\tilde q^\top=\E\,\tilde k\tilde k^\top=\diag(\lambda)$. In root mean square this certificate exceeds the true residual by the factor $\sqrt{r_{\mathrm{nuc}}}$, $r_{\mathrm{nuc}}=(\sum_{i>r}\lambda_i)^2/\sum_{i>r}\lambda_i^2\in[1,D-r]$.
-\end{theorem}
-\begin{proof}
-Put $\tilde B=M_Q^{1/2}B$, $\tilde C=M_K^{1/2}C$ and $X=M_Q^{1/2}AM_K^{1/2}$, of rank at most $r$. By independence $\E\,\Delta^2=\E\norm{B^\top q}_2^2\,\E\norm{C^\top k}_2^2=\norm{\tilde B}_F^2\norm{\tilde C}_F^2$, and $\tilde B\tilde C^\top=M_Q^{1/2}(I-A)M_K^{1/2}=S-X$. As in the proof of Theorem~\ref{thm:ell}, $\norm{\tilde B}_F\norm{\tilde C}_F\ge\norm{\tilde B\tilde C^\top}_*$. By Weyl's inequality for singular values, $\sigma_{i+r}(S)\le\sigma_i(S-X)+\sigma_{r+1}(X)=\sigma_i(S-X)$, so every unitarily invariant norm of $S-X$ is at least that of $\diag(0,\dots,0,\lambda_{r+1},\dots,\lambda_{D})$~\cite{mirsky}; this gives the first bound in the nuclear norm. Likewise $\E(q^\top(I-A)k)^2=\tr[(I-A)^\top M_Q(I-A)M_K]=\norm{S-X}_F^2\ge\sum_{i>r}\lambda_i^2$. For the balanced coordinates, $\tilde q^\top\tilde k=q^\top M_Q^{-1/2}SM_K^{-1/2}k=q^\top k$ and $\E\,\tilde q\tilde q^\top=\diag(\lambda)^{1/2}\Phi^\top\Phi\,\diag(\lambda)^{1/2}=\diag(\lambda)$, and similarly for $\tilde k$. Keeping the first $r$ of them leaves the residual $\ip{\tilde q_{>r}}{\tilde k_{>r}}$, with mean square $\sum_{i>r}\lambda_i^2$ and with certificate $\norm{\tilde q_{>r}}_2\norm{\tilde k_{>r}}_2$ of mean square $(\sum_{i>r}\lambda_i)^2$. This truncation is of the admitted form, with $X=\Phi_{\le r}\diag(\lambda_{\le r})\Psi_{\le r}^\top$.
-\end{proof}
-\mfig{fig5_nuclear_trap}{The gap of Theorem~\ref{thm:gauge} for the spectrum $\lambda_i\propto i^{-0.85}$, $D=128$. (a)~Shares of the energy $\sum_i\lambda_i^2$ and of the nuclear mass $\sum_i\lambda_i$ carried by the first $r$ balanced coordinates: nine tenths of the energy lie in $r_{90}^E=12$ coordinates, nine tenths of the nuclear mass need $r_{90}^N=88$. (b)~The factor $\sqrt{r_{\mathrm{nuc}}}$ by which the certificate of rank $r$ exceeds the true residual, and its bound $\sqrt{D-r}$.}{fig:trap}
-A spectrum whose energy $\sum_i\lambda_i^2$ is concentrated in a few coordinates can carry a heavy nuclear tail (Figure~\ref{fig:trap}), and because the certificate enters a softmax its slack is exponentiated. This is the same Frobenius-versus-nuclear gap as in Theorem~\ref{thm:ell}, now for the spectrum of the whole cache instead of one block.
-
-\subsection{A neighbouring query is not a summary}
-If keys cannot be summarized, perhaps the attention of a nearby query can be reused. For importance weights $p/p_a$ under an anchor law $p_a$, the effective sample fraction of Kish~\cite{kish} is $\ESS=(\E_{p_a}[(p/p_a)^2])^{-1}\in(0,1]$.
-
-\begin{theorem}[Query-tilt collapse]\label{thm:tilt}
-Let $p_a$ be the attention of an anchor query $q_a$ over a set $C$, let $q=q_a+\delta q$ with attention $p$ over $C$, $\delta s_j=\ip{\delta q}{k_j}$, and for $t\in\R$ let $K(t)=\log\sum_{j\in C}p_a(j)e^{t\,\delta s_j}$, $p_t(j)=p_a(j)e^{t\,\delta s_j-K(t)}$ and $V(t)=\Var_{p_t}(\delta s)$. Then $p=p_1$ and
-\begin{equation}
- \ESS=e^{2K(1)-K(2)}=\exp\Bigl(-\int_0^1\!\!\int_0^1V(x+y)\,dx\,dy\Bigr),\qquad \KL(p\,\|\,p_a)=\int_0^1t\,V(t)\,dt.\label{eq:ess}
-\end{equation}
-Consequently $\ESS\le\exp(-\min_{0\le t\le2}V(t))$, and as $\delta q\to0$ through shifts with $V(0)>0$, $-\log\ESS=V(0)(1+o(1))$ and $\KL(p\,\|\,p_a)=\tfrac12V(0)(1+o(1))$.
-\end{theorem}
-\begin{proof}
-$p(j)\propto p_a(j)e^{\delta s_j}$, so $p=p_1$, and $\E_{p_a}[(p/p_a)^2]=\sum_jp_a(j)e^{2\delta s_j-2K(1)}=e^{K(2)-2K(1)}$. The function $K$ is the cumulant generating function of $\delta s$ under $p_a$: $K(0)=0$, $K'(t)=\E_{p_t}\delta s$ and $K''(t)=V(t)$. Hence $K(2)-2K(1)+K(0)=\int_0^1\!\int_0^1K''(x+y)\,dx\,dy$. Further $\KL(p\|p_a)=\E_p[\delta s]-K(1)=K'(1)-K(1)=\int_0^1(K'(1)-K'(t))\,dt=\int_0^1xK''(x)\,dx$. Finally, as $\delta q\to0$ the ratios $p_t(j)/p_a(j)$ tend to $1$ uniformly in $j\in C$ and $t\in[0,2]$, and $\Var_{p_t}(\delta s)=\min_c\E_{p_t}(\delta s-c)^2$, so $V(t)/V(0)\to1$ uniformly on $[0,2]$; insert this in~\eqref{eq:ess}.
-\end{proof}
-\mfig{fig6_tilt_collapse}{Theorem~\ref{thm:tilt} as convexity. (a)~The function $K$ is convex with $K(0)=0$. By~\eqref{eq:ess}, the gap at $t=1$ between its chord over $[0,2]$ and its graph is $\tfrac12\log(1/\ESS)$, and its tangent at $t=1$ meets the axis $t=0$ at $-\KL(p\,\|\,p_a)$. (b)~$\ESS$ against the standard deviation $V(0)^{1/2}$ of the score shift under $p_a$: $e^{-V(0)}$, which is exact for a Gaussian shift and the small-shift approximation of the theorem (solid), and the exact values for $64$ rows with Gaussian score quantiles and for two rows (dashed).}{fig:tilt}
-The relevant variance is averaged over the tilt, not just measured at the anchor (Figure~\ref{fig:tilt}). For instance, with two equally weighted rows the effective sample fraction stays above $1/2$ however large the shift. Reuse can nevertheless lose essentially all coverage when the integrated variance is large.
-
-\section{\texorpdfstring{Escape I: certified value compression in the frozen-$L_2$ regime}{Escape I: certified value compression in the frozen-L2 regime}}\label{sec:values}
-Key-side certificates fight an exponential: a score bound loose by $\Delta$ nats inflates a mass by $e^{\Delta}$. Value-side certificates do not. Score every key, so that the weights $p_{hj}$ of every head $h$ are exact, and replace the value of each row of a \emph{cold} set $C$ by a prediction $\hat v_j$ computed without reading $v_j$. Then
-\begin{equation}
- \Oh_h-O_h=\sum_{j\in C}p_{hj}\,(\hat v_j-v_j),\label{eq:linear}
-\end{equation}
-which is \emph{linear} in the weights and receives nothing from the rows read exactly. Cut the rows into segments $S_c$ of size $M$, with design $X_c=[K_c,\mathbf 1]\in\R^{M\times(D+1)}$ and values $V_c\in\R^{M\times d_v}$. Predict $\hat v_j=x_jW_c$ from row $x_j$ of $X_c$. For $C_c=C\cap S_c$ the moment $\sum_{j\in C_c}p_{hj}x_j$ gives the prediction without a value read. Let $W_{O,h}\in\R^{D_r\times d_v}$ be the output projection that carries head $h$ into a residual stream of width $D_r$.
-
-\subsection{Least squares is optimal in every metric}
-\begin{theorem}[Simultaneous metric optimality of least squares]\label{thm:ols}
-Let $X=[K,\mathbf 1]\in\R^{M\times(D+1)}$, $V\in\R^{M\times d_v}$, $W=X^+V$ and $R=XW-V$. Write $P_X=XX^+$ for the orthogonal projector onto $\operatorname{col}(X)$, with $+$ the Moore--Penrose inverse.
-\begin{enumerate}
-\item $X^\top R=0$. In centred form, with $\tilde K,\tilde V$ the centred keys and values, $XW=\mathbf 1\bar v^\top+\tilde KA^\top$ with $A=\tilde V^\top(\tilde K^+)^\top$, and $A\,\Sigma=\Sigma_{VK}$, where $\Sigma=\frac1M\tilde K^\top\tilde K$ and $\Sigma_{VK}=\frac1M\tilde V^\top\tilde K$ is the mixed derivative $\nabla_t\nabla_q\log\sum_je^{\ip q{k_j}+\ip t{v_j}}$ at the origin.
-\item For every $R'=XW'-V$, $R^\top R\preceq R'^\top R'$. Thus $W$ simultaneously minimizes $\tr(R'G R'^\top)$ for every $G\succeq0$ and $\norm{W_{O,h}R'^\top}_2$ for every head $h$.
-\item For $G_h=W_{O,h}^\top W_{O,h}$, $\norm{RW_{O,h}^\top}_F^2=\tr(R^\top R\,G_h)$, and the nonzero singular values of $W_{O,h}R^\top$ are the nonzero ones of $T_hT_R^\top$, where $T_h$ and $T_R$ are the upper trapezoidal factors of thin QR decompositions of $W_{O,h}$ and of $R$.
-\end{enumerate}
-\end{theorem}
-\begin{proof}
-(i) $X^\top R=X^\top(P_X-I)V=0$. Since $\operatorname{col}(X)=\operatorname{span}\{\mathbf 1\}\oplus\operatorname{col}(\tilde K)$ orthogonally, the fit is $\mathbf 1\bar v^\top+\tilde K\tilde K^+\tilde V$, and $A\Sigma=\frac1M\tilde V^\top(\tilde K\tilde K^+)^\top\tilde K=\frac1M\tilde V^\top\tilde K$. The mixed derivative of a cumulant generating function at the origin is the covariance under the uniform law. (ii) Writing $E=W'-W$, we have $R'=R+XE$ and $R'^\top R'=R^\top R+(XE)^\top XE$ by~(i). Pair with $G$ under the trace, or conjugate by $W_{O,h}$ and take the largest eigenvalue. (iii) Cyclicity of the trace, and $W_{O,h}R^\top=Q_hT_hT_R^\top Q_R^\top$ with $Q_h,Q_R$ having orthonormal columns.
-\end{proof}
-Thus one map serves all heads sharing the values, and the spectral factor below can be computed on the small QR factors. Section~\ref{sec:fmm} uses the mixed response $A\Sigma=\Sigma_{VK}$ without inverting the covariance.
-
-\subsection{\texorpdfstring{The projected spectral $\ell_2$ certificate and phase-II separation}{The projected spectral l2 certificate and phase-II separation}}
-\begin{theorem}[Projected spectral $\ell_2$ certificate]\label{thm:spec}
-Use the fits of Theorem~\ref{thm:ols} in~\eqref{eq:linear}, with exact weights and any cold set. Write $r_j$ for the rows of $R_c$, $A_c=W_{O,h}R_c^\top$ and $\vs_{c,h}=\norm{A_c}_2$. Let $p_c=p_{h,C_c}\in\R^M$ be the cold weights extended by zero on $S_c\setminus C_c$, $\bar p_c=M^{-1}\mathbf 1^\top p_c$, $p_c^\perp=(I-P_{X_c})p_c$ and $b_c=X_c^\top p_c$.
-\begin{enumerate}
-\item \textup{(Certificate.)} For every head $h$,
-\begin{equation}\label{eq:spec}
-\begin{gathered}
- \bigl\|W_{O,h}(\Oh_h-O_h)\bigr\|_2\ \le\ \sum_c\min\Bigl\{\sum_{j\in C_c}p_{hj}\,\norm{W_{O,h}r_j}_2,\ \vs_{c,h}\,\norm{p_c^\perp}_2\Bigr\},\\
- \norm{p_c^\perp}_2\le\norm{p_c-\bar p_c\mathbf 1}_2\le\norm{p_c}_2,\qquad
- \norm{p_c^\perp}_2^2=\norm{p_c}_2^2-b_c^\top(X_c^\top X_c)^+b_c .
-\end{gathered}
-\end{equation}
-The uncentred bound with $p_c$ in place of $p_c^\perp$ holds for arbitrary predictions, and the centred one with $p_c-\bar p_c\mathbf 1$ whenever $R_c^\top\mathbf 1=0$. One may take $W_{O,h}=I$ throughout.
-\item \textup{(Sharpness.)} In one segment the row bound is attained when the cold $W_{O,h}r_j$ lie on one ray. If $\vs_{c,h}\norm{p_c^\perp}_2>0$, the spectral bound is attained exactly when $p_c^\perp$ is a multiple of a leading right singular vector of $A_c$, necessarily orthogonal to $\operatorname{col}(X_c)$. Otherwise the segment error is zero.
-\item \textup{(Phase-II separation.)} Let the scores follow Theorem~\ref{thm:gibbs} with $\tfrac14<\gamma^2<1$, and let $C_K$ be the complement of the $K$ heaviest rows. For every factor $\varrho\in(0,1)$ and every $\delta>0$ there are $K$ (for the given score sequence) and $n_0$ such that for all $n\ge n_0$
-\[
- \Prob\bigl(\norm{p_{C_K}}_2\le\varrho\,\norm p_2\bigr)\ge1-\delta,\qquad\text{whereas}\qquad\norm{p_{C_K}}_1\to1\ \text{in probability for every fixed }K.
-\]
-\end{enumerate}
-\end{theorem}
-\begin{proof}
-(i) Theorem~\ref{thm:ols}(i) gives $R_c^\top P_{X_c}=R_c^\top X_cX_c^+=0$. Thus $R_c^\top p_c=R_c^\top p_c^\perp$ and $\norm{A_cp_c}_2\le\vs_{c,h}\norm{p_c^\perp}_2$. Apply the triangle inequality over rows for the other branch, then over segments in~\eqref{eq:linear}. The three norms are distances to the nested spaces $\operatorname{col}(X_c)\supseteq\operatorname{span}\{\mathbf 1\}\supseteq\{0\}$. By Pythagoras the squared distances increase by $\norm{P_{X_c}p_c-\bar p_c\mathbf 1}_2^2$ and $M\bar p_c^2$. Also $\norm{p_c^\perp}_2^2=\norm{p_c}_2^2-p_c^\top P_{X_c}p_c$; substituting $P_X=X(X^\top X)^+X^\top$, immediate from a thin SVD on the nonzero singular values, proves the last identity even for singular designs.
-
-(ii) The equality conditions follow from the triangle inequality and the SVD: $A_cX_c=0$ puts every right singular vector of positive singular value in $\operatorname{col}(X_c)^\perp$. For fixed $X_c,p_c$ with $p_c^\perp\ne0$ and $W_{O,h}\ne0$, take $R_c=p_c^\perp z^\top$ with $W_{O,h}z\ne0$ and scale to any positive $\vs_{c,h}$. This is the least-squares residual for $V_c=-R_c$ and attains the bound. (iii) Apply Theorem~\ref{thm:gibbs}(iii) with $a=2$, $\epsilon=\varrho^2$ since $2\gamma>1$, and~(ii) with $a=1$ since $\gamma<1$.
-\end{proof}
-\mfig[!b]{fig7_frozen_l2}{Phase~II of Theorem~\ref{thm:gibbs} at $\gamma=0.72$ and the separation of Theorem~\ref{thm:spec}(iii). (a)~By Step~2 of the proof of Theorem~\ref{thm:gibbs}, about $n^{1-x^2}$ rows have $G_j\approx x\sqrt{2\log n}$, $0\le x<1$, and they carry mass $n^{1-x^2+2\gamma x}$ and squared mass $n^{1-x^2+4\gamma x}$. The mass peaks at $x=\gamma$, on $n^{1-\gamma^2}$ rows; the squared mass would peak at $x=2\gamma>1$, beyond the last row, and therefore sits at the edge. (b)~$\norm{p_{C_K}}_1$ and $\norm{p_{C_K}}_2/\norm p_2$ after the $K$ heaviest rows are read, $n=2^{16}$: medians and quartile bands over $400$ draws. (c)~The least $K$ with $\norm{p_{C_K}}_1\le\tfrac12$ and the least $K$ with $\norm{p_{C_K}}_2\le\tfrac12\norm p_2$, medians and quartiles: the first grows like a power of $n$ (dotted: slope $1-\gamma^2$), the second stays between two and four from $n=2^{10}$ to $n=2^{20}$.}{fig:frozen}
-When the whole segment is cold, $\mathbf 1+\tilde s\in\operatorname{col}(X_c)$, so $p_c^\perp=(e^{\bar s_c}/Z_h)(I-P_{X_c})\xi(\tilde s)$, with $\bar s_c$ the segment mean score. The constant and the entire linear response in the keys disappear; only curvature remains. On a partial segment the mask itself can create a component outside the design.
-
-Part~(iii) separates \emph{weight norms} (Figure~\ref{fig:frozen}), not sums of segment certificates. If all $M$ columns of $A_c$ have norm $\varrho_0>0$, the row and uncentred spectral bounds are $\varrho_0\norm{p_c}_1$ and $\varrho_0(M/\mathrm{sr})^{1/2}\norm{p_c}_2$, where $\mathrm{sr}=\norm{A_c}_F^2/\vs_{c,h}^2$ is the stable rank. For flat weights on the whole segment their ratio (spectral to row) is $\mathrm{sr}^{-1/2}$; the projected bound is then zero.
-
-\subsection{Tolerance, allocation and inexact scores}
-A certificate needs a tolerance, and its natural unit is dictated by the normalization that follows the attention layer. Let $y\in\R^{D_r}$ be the residual stream entering a pre-norm block with root-mean-square normalization~\cite{rmsnorm}.
-
-\begin{theorem}[Residual-stream Jacobian, optimal allocation, joint score--value bound]\label{thm:rms}
-\leavevmode
-\begin{enumerate}
-\item \textup{(RMSNorm Jacobian.)} For $\epsilon\ge0$ and $y\ne0$ let $N_g(y)=g\odot y/s(y)$ with $s(y)=(\norm y_2^2/D_r+\epsilon)^{1/2}$, $\hat y=y/\norm y_2$ and $P_\perp=I-\hat y\hat y^\top$. Then
-\begin{equation}
- J_{N_g}(y)=\frac1{s(y)}\,\diag(g)\Bigl(P_\perp+\frac{\epsilon}{s(y)^2}\,\hat y\hat y^\top\Bigr).\label{eq:rms}
-\end{equation}
-At $y=0$, $\epsilon>0$, the Jacobian is $\diag(g)/\sqrt\epsilon$. For $\epsilon=0$ the radial direction is annihilated and $\norm{J_{N_g}(y)\,\delta}_2\le\norm g_\infty\sqrt{D_r}\;\norm{P_\perp\delta}_2/\norm y_2$.
-\item \textup{(KKT allocation.)} Let reading a row cost one unit and leaving row $i$ cold cost $e_i\ge0$. The least number of reads subject to $\sum_{\mathrm{cold}}e_i\le E$, $E\ge0$, fractional reads allowed, is attained by reading every row whose cost exceeds a single level and enough tied rows to meet the budget, at most one fractionally. For the quadratic model $e_{j}=\frac12\sum_{h}(\alpha_{h}p_{hj})^2$ with sensitivities $\alpha_h\ge0$, reading row $j$ if and only if $(\sum_h(\alpha_hp_{hj})^2)^{1/2}\ge\tau_0$, $\tau_0\ge0$, leaves $\sum_{\mathrm{cold}}e_j\le\frac{\tau_0}{2}\sum_h\alpha_h$; the level $\tau_0=2E/\sum_h\alpha_h$ suffices if the sum is positive; otherwise no read is needed.
-\item \textup{(Joint score--value identity.)} Let $\hat s_j$ be approximate scores, $\delta_j=s_j-\hat s_j$, $\hat p$ their softmax, $\hat v_j$ value predictions and $\Oh=\sum_j\hat p_j\hat v_j$. Let a nonempty $C$ contain every row with $\delta_j\ne0$ or $\hat v_j\ne v_j$. With $\lambda=\sum_j\hat p_je^{\delta_j}$,
-\begin{equation}
- O-\Oh=\frac1\lambda\sum_{j\in C}\hat p_j\,(e^{\delta_j}-1)\,(\hat v_j-\Oh)+\frac1\lambda\sum_{j\in C}\hat p_j\,e^{\delta_j}\,(v_j-\hat v_j).\label{eq:perturb}
-\end{equation}
-If $\abs{\delta_j}\le\Delta_j$, $X=\sum_{j\in C}\hat p_j(e^{\delta_j}-1)_+$ and $Y=\sum_{j\in C}\hat p_j(1-e^{\delta_j})_+<1$, then $\lambda=1+X-Y$ and
-\begin{equation}
- \norm{O-\Oh}_2\le\frac{X+Y}{1+X-Y}\,\max_{j\in C}\norm{\hat v_j-\Oh}_2+\frac1{1-Y}\sum_{j\in C}\hat p_j\,e^{\Delta_j}\,\norm{v_j-\hat v_j}_2.\label{eq:perturbbound}
-\end{equation}
-\end{enumerate}
-\end{theorem}
-\begin{proof}
-(i) Wherever $s>0$, $\nabla s=y/(D_rs)$, giving the stated derivative at zero; for $y\ne0$, $\partial(y/s)/\partial y=s^{-1}\bigl(I-\norm y_2^2(D_rs^2)^{-1}\hat y\hat y^\top\bigr)$ and $1-\norm y_2^2/(D_rs^2)=\epsilon/s^2$. For $\epsilon=0$, $s=\norm y_2/\sqrt{D_r}$. (ii) A fractional knapsack: exchanging a cold row for a read row of smaller cost lowers the cold cost at equal reads. In the quadratic model every cold row has $\alpha_hp_{hj}<\tau_0$ for each $h$, so $(\alpha_hp_{hj})^2\le\tau_0\alpha_hp_{hj}$, and $\sum_jp_{hj}\le1$. (iii) Since $p_j=\hat p_je^{\delta_j}/\lambda$, write $O-\Oh=\sum_jp_j(v_j-\hat v_j)+\sum_jp_j(\hat v_j-\Oh)$. The first sum is the second term of~\eqref{eq:perturb}. In the second, $\sum_j\hat p_j(\hat v_j-\Oh)=0$ allows $e^{\delta_j}$ to be replaced by $e^{\delta_j}-1$, after which the rows outside $C$ drop out. For~\eqref{eq:perturbbound}, $\sum_{j\in C}\hat p_j\abs{e^{\delta_j}-1}=X+Y$ and $\lambda\ge1-Y$.
-\end{proof}
-\mfig{fig8_rmsnorm_projection}{Theorem~\ref{thm:rms}(i) for $\epsilon=0$ and unit gain, as similar triangles. Normalization projects $y$ centrally onto the sphere of radius $\sqrt{D_r}$. The radial part $\hat y\hat y^\top\delta$ of a perturbation moves $y$ along its own ray and does not change the image; the ray through $y+P_\perp\delta$ meets the tangent plane at $\sqrt{D_r}\,\hat y+(\sqrt{D_r}/\norm y_2)\,P_\perp\delta$, the first-order image of the tangential part.}{fig:rms}
-For $\epsilon=0$ only the tangential part of a perturbation reaches the normalized branch to first order (Figure~\ref{fig:rms}). This suggests measuring errors relative to $\norm y_2$. We give each of the $H$ heads the budget
-\begin{equation}
- \varepsilon_h=\eres\,\norm y_2\big/\sqrt H,\label{eq:budget}
-\end{equation}
-known before attention runs; if every head meets it, the update of the layer is perturbed by at most $\sqrt H\,\eres\norm y_2$, and by $\eres\norm y_2$ in root mean square when the head errors are uncorrelated with mean zero. Part~(ii) supplies a sufficient threshold. For inexact scores replace $X,Y$ by upper bounds $\bar X,\bar Y$ from $\pm\Delta_j$ in the numerator of~\eqref{eq:perturbbound} and use $1-\bar Y$ in both denominators. The second sum in~\eqref{eq:perturb} also admits the uncentred spectral bound of Theorem~\ref{thm:spec} with weights bounded by $\hat p_je^{\Delta_j}/(1-\bar Y)$.
-
-\begin{algorithm}[t]
-\caption{S2RA (spectral-$\ell_2$ residual-calibrated attention): uncentred test, shared keys and values}\label{alg:s2ra}
-\small
-\begin{algorithmic}[1]
-\Require queries $q_h$; keys $k_j$, values $v_j$; per closed segment $c$ the map $W_c=X_c^+V_c$ and the norms $\vs_{c,h}$; $\norm y_2$; tolerance $\eres$
-\Ensure outputs $\Oh_h$ with $\norm{W_{O,h}(\Oh_h-O_h)}_2\le\eres\norm y_2/\sqrt H$ for every $h$
-\State $w_{hj}\gets\exp\ip{q_h}{k_j}$;\quad $Z_h\gets\sum_jw_{hj}$;\quad $m_{hc}\gets\sum_{j\in c}w_{hj}[k_j^\top,1]$ \Comment{one pass over the keys, no value read}
-\State $p_{hj}\gets w_{hj}/Z_h$;\quad $e_{hc}\gets\sum_{j\in c}p_{hj}^2$;\quad $N_h\gets\sum_{j\ \text{in no closed segment}}w_{hj}v_j$
-\For{rows $j$ of closed segments in decreasing order of $\max_h\vs_{c(j),h}\,p_{hj}$}
-  \State \textbf{if} $\max_h\sum_c\vs_{c,h}\,e_{hc}^{1/2}\le\eres\norm y_2/\sqrt H$ \textbf{then break} \Comment{Theorem~\ref{thm:spec}(i) holds for every head}
-  \State $e_{h,c(j)}\gets e_{h,c(j)}-p_{hj}^2$;\quad $m_{h,c(j)}\gets m_{h,c(j)}-w_{hj}[k_j^\top,1]$;\quad $N_h\gets N_h+w_{hj}v_j$ \Comment{read $v_j$}
-\EndFor
-\State \Return $\Oh_h=\bigl(N_h+\sum_cm_{hc}W_c\bigr)/Z_h$
-\end{algorithmic}
-\end{algorithm}
-Algorithm~\ref{alg:s2ra} uses the uncentred test of Theorem~\ref{thm:spec}(i), as in Table~\ref{tab:llm}. For one head and one segment, removing the largest weights first minimizes $e_{hc}=\norm{p_c}_2^2$ at each read count.
-
-\paragraph{Projection without another scan.} Store $G_c=(X_c^\top X_c)^+$ with the fit. Since $b_c=(m_{hc}/Z_h)^\top$ at every step, replace $e_{hc}^{1/2}$ \emph{in the stopping test only} by $(e_{hc}-b_c^\top G_cb_c)^{1/2}$, by~\eqref{eq:spec}. This costs $O(D^2)$ per head and changed segment per test. With the same order, testing each prefix stops no later, but the projected norm need not decrease. For keys $(-1,0,1)$ and $q=\log 2$, the weights are $(1,2,4)/7$ and the orthogonal complement is spanned by $(1,-2,1)$. Reading the heaviest row triples the projected norm; reading the lightest instead makes it zero.
-
-\section{Escape II: certified multipole trees on sets of low intrinsic dimension}\label{sec:fmm}
-The barrier of Section~\ref{sec:barrier} is a property of key geometry, not of attention: Theorem~\ref{thm:ell} charges $\sqrt{\reff}$ times the score spread of a block, and both factors are small when the keys lie on a set of low dimension that a partition can resolve. This section makes that quantitative. Section~\ref{sec:frontier} certifies an arbitrary frontier of a tree of summaries; Section~\ref{sec:manifold} bounds the frontier that is needed, from above and from below.
-
-\subsection{Node closures and the certified frontier}\label{sec:frontier}
-A \emph{hierarchy} of depth $L$ over the rows is a complete binary tree of subsets: the root is the set of all rows, and the two children of a node partition it (a child may be empty; empty nodes are ignored). Each nonempty node $C$ stores the summary
-\[
- \bigl(m,\ \bar k_C,\ \rho_C,\ \Sigma_C,\ \bar v_C,\ \Sigma_{VK,C},\ \sigma_{V,C}\bigr),\qquad \rho_C=\max_{j\in C}\norm{k_j-\bar k_C}_2,\quad \sigma_{V,C}=m^{-1/2}\norm{\tilde V_C}_2,
-\]
-with $\tilde V_C$ the matrix of centred values and $\Sigma_{VK,C}=\frac1m\tilde V_C^\top\tilde K_C$. For a query, the \emph{ball envelope} is $\abs{\tilde s_j}\le\theta_C:=\norm q_2\rho_C$; any other valid envelope $[\ell,u]$, such as that of an enclosing ellipsoid, may be used instead. Theorem~\ref{thm:bennett} turns the envelope and $\sigma_C^2(q)=q^\top\Sigma_Cq$ into caps $\ell_c,u_c$ and a bracket $\kappa^-\le\kappa_C(q)\le\kappa^+$ ($\kappa^\pm=0$ if $\sigma_C(q)=0$), hence by~\eqref{eq:cgf} into $Z_C^\pm=m\,e^{\ip q{\bar k_C}+\kappa^\pm}$. A \emph{frontier} is a set $\mathcal P$ of nodes that partitions the rows. A node of $\mathcal P$ is \emph{exact} if its rows have been scored, so that $Z_C^\pm=Z_C$ and $\mu_C$ are known; a node that is not exact is either \emph{closed}, entering the estimate with a weight and an estimated mean, or \emph{pruned}, entering with weight zero. Let $p_{j|C}=e^{s_j}/Z_C$ and
-\begin{equation}
- \chi_C^2=m\sum_{j\in C}p_{j|C}^2-1=e^{\kappa_C(2q)-2\kappa_C(q)}-1,\label{eq:chi}
-\end{equation}
-the chi-square divergence of the Gibbs law inside $C$ from the uniform law.
-
-\begin{theorem}[Certified frontier]\label{thm:frontier}
-\leavevmode
-\begin{enumerate}
-\item \textup{(Closures.)} Put $g_C=\Sigma_{VK,C}q$ and $a_C=\tfrac12(e^{-\kappa^-}+e^{-\kappa^+})$. Then $\norm{\mu_C-\bar v_C}_2\le\sigma_{V,C}\chi_C\le e_C^{(0)}$ and $\norm{\mu_C-\bar v_C-a_Cg_C}_2\le e_C^{(1)}$, where
-\begin{align}
- e_C^{(0)}&=\sigma_{V,C}\min\Bigl\{\bigl(e^{\kappa^+(2q)-2\kappa^-(q)}-1\bigr)^{1/2},\ \sinh\tfrac{u_c-\ell_c}{2},\ \sqrt{m-1}\Bigr\},\label{eq:e0}\\
- e_C^{(1)}&=\tfrac12\bigl(e^{-\kappa^-}-e^{-\kappa^+}\bigr)\norm{g_C}_2+\tfrac12\,\sigma_{V,C}\,e^{-\kappa^-}\max\{\xi(\ell_c),\xi(u_c)\}.\label{eq:e1}
-\end{align}
-For $R_{V,C}=\max_{j\in C}\norm{v_j-\bar v_C}_2$ and any bracket $\kappa^-\le\kappa_C\le\kappa^+$, including equality,
-\begin{equation*}
- \norm{\mu_C-\bar v_C-a_Cg_C}_2\le\tfrac12\bigl(e^{-\kappa^-}-e^{-\kappa^+}\bigr)\norm{g_C}_2+R_{V,C}(1-e^{-\kappa^+}).\tag{21a}\label{eq:radius}
-\end{equation*}
-One may store this radius or use $M_V+\norm{\bar v_C}_2$ when $\norm{v_j}_2\le M_V$.
-\item \textup{(Certificate.)} Let $\mathcal P$ be a frontier with brackets $0<Z_C^-\le Z_C\le Z_C^+$, estimates $\hat\mu_C$ with $\norm{\hat\mu_C-\mu_C}_2\le e_C$ and weights $\Zh_C\ge0$, not all zero; put $\Oh=\sum_C\Zh_C\hat\mu_C/\sum_C\Zh_C$, $Z^-=\sum_CZ_C^-$ and $Z_{-C}^-=Z^--Z_C^-$. For a closed node choose the minimax weight
-\begin{equation}
- \Zh_C^\star=\frac{2Z_C^+Z_C^-+Z_{-C}^-(Z_C^++Z_C^-)}{Z_C^++Z_C^-+2Z_{-C}^-}\in[Z_C^-,Z_C^+],\label{eq:minimax}
-\end{equation}
-and let $Z_{-C}^+=\sum_{B\ne C}Z_B^+$, $\pi_C^-=Z_C^-/(Z_{-C}^++Z_C^-)$, $\pi_C^+=Z_C^+/(Z_{-C}^-+Z_C^+)$ and $\delta\pi_C=(Z_C^+-Z_C^-)/(Z_C^++Z_C^-+2Z_{-C}^-)$. If all values satisfy $\norm{v_j}_2\le M_V$, define
-\[
- \eta(C)=\begin{cases}0,& C\ \text{exact}\ (\Zh_C=Z_C,\ \hat\mu_C=\mu_C),\\[1pt]
- \delta\pi_C\,\norm{\hat\mu_C-\Oh}_2+\pi_C^+\,e_C,& C\ \text{closed}\ (\Zh_C=\Zh_C^\star),\\[1pt]
- \pi_C^+\min\bigl\{\norm{\bar v_C-\Oh}_2+e_C^{(0)},\ \norm{\Oh}_2+M_V\bigr\},& C\ \text{pruned}\ (\Zh_C=0).\end{cases}
-\]
-Then $\norm{\Oh-O}_2\le\sum_{C\in\mathcal P}\eta(C)$.
-\item \textup{(Overflow safety.)} $\Zh_C^\star\le Z^-+Z_C^-\le2Z^-$ and $0\le\delta\pi_C\le\pi_C^+\le1$, $\pi_C^-\le\pi_C\le\pi_C^+$, whatever the size of $Z_C^+$.
-\end{enumerate}
-\end{theorem}
-\begin{proof}
-(i) Write $\E_C$ for the uniform mean on $C$. Apply $\tilde V_C^\top$ to $p_{\cdot|C}-\mathbf 1/m$, of norm $\chi_C/\sqrt m$, to obtain $\mu_C-\bar v_C$. For $Y=e^{\tilde s}\in[a,b]=[e^{\ell_c},e^{u_c}]$, $1+\chi_C^2=\E_C Y^2/(\E_C Y)^2$ gives~\eqref{eq:chi}. The first and third bounds in~\eqref{eq:e0} follow from Theorem~\ref{thm:bennett} at $q,2q$ and from $\sum_jp_{j|C}^2\le1$. For the second, averaging $(b-Y)(Y-a)\ge0$ gives $1+\chi_C^2\le(a+b)t-abt^2\le(a+b)^2/(4ab)=\cosh^2\tfrac{u_c-\ell_c}2$ at $t=1/\E_C Y$~\cite{kantorovich}.
-
-Now $Y=1+\tilde s+\xi(\tilde s)$, $\E_C\tilde v=0$ and $\E_C[\tilde s\tilde v]=g_C$. Since $\xi\ge0$ and $\E_C\xi(\tilde s)=e^{\kappa_C}-1$,
-\[
- \norm{\mu_C-\bar v_C-e^{-\kappa_C}g_C}_2=e^{-\kappa_C}\norm{\E_C[\xi(\tilde s)\tilde v]}_2\le R_{V,C}(1-e^{-\kappa_C})\le R_{V,C}(1-e^{-\kappa^+}).
-\]
-Alternatively $0\le\xi(\tilde s)\le B:=\max\{\xi(\ell_c),\xi(u_c)\}$ by convexity. Subtracting $B/2$ from $\xi(\tilde s)$ inside the expectation bounds its norm by $\sigma_{V,C}B/2$. In either case $\abs{e^{-\kappa_C}-a_C}\le\tfrac12(e^{-\kappa^-}-e^{-\kappa^+})$, proving~\eqref{eq:e1} and~\eqref{eq:radius}.
-
-(ii) Subtracting $0=\sum_C\Zh_C(\Oh-\hat\mu_C)$ from $Z(\Oh-O)=\sum_CZ_C(\Oh-\mu_C)$, which is~\eqref{eq:partition}, gives
-\[
- Z(\Oh-O)=\sum_C\Bigl[(Z_C-\Zh_C)(\Oh-\hat\mu_C)+Z_C(\hat\mu_C-\mu_C)\Bigr].
-\]
-Exact nodes contribute nothing. Since $Z\ge Z_C+Z_{-C}^-$ and $z\mapsto z/(z+Z_{-C}^-)$ increases, $Z_C/Z\le\pi_C^+$; reversing the brackets gives $Z_C/Z\ge\pi_C^-$. For a pruned node the bracket is $Z_C(\Oh-\mu_C)$, and $\norm{\Oh-\mu_C}_2$ is at most $\norm{\Oh-\bar v_C}_2+e_C^{(0)}$ by~(i) and at most $\norm{\Oh}_2+M_V$ because $\mu_C$ is a convex combination of values. For a closed node clipping $\Zh_C$ to its bracket can only help. Then $\abs{z-\Zh_C}/(z+Z_{-C}^-)$ is, as a function of $z\in[Z_C^-,Z_C^+]$, largest at an endpoint; the value at $Z_C^+$ decreases and the value at $Z_C^-$ increases with $\Zh_C$, they coincide exactly for $\Zh_C=\Zh_C^\star$, and their common value is $\delta\pi_C$.
-
-(iii) The same two endpoint equalities give $\delta\pi_C=(Z_C^+-\Zh_C^\star)/(Z_C^++Z_{-C}^-)\le\pi_C^+\le1$ and $\Zh_C^\star=Z_C^-+\delta\pi_C\,Z^-\le Z_C^-+Z^-$.
-\end{proof}
-Each term uses one summary and the two global quantities $Z^-$ and $\Oh$. Unlike~\eqref{eq:spec}, the order-one closure must price even the nonlinear response of the fitted values: for two rows with $k=v=\pm1$ and $q>0$, the regression residual vanishes but the estimate is $q/\cosh q<\tanh q=\mu_C$. Thus the residual spread cannot replace $\sigma_{V,C}$ in~\eqref{eq:e1}.
-
-\begin{algorithm}[t]
-\caption{Certified log-semiring multipole tree: one query on one hierarchy}\label{alg:fmm}
-\small
-\begin{algorithmic}[1]
-\Require query $q$; hierarchy with node summaries; tolerance $\varepsilon\ge0$; mode (close with order $r\in\{0,1\}$, or prune); refinement rule
-\Ensure $(\Oh,\eta)$ with $\norm{\Oh-O}_2\le\eta\le\varepsilon$
-\State $\mathcal P\gets\{\text{root}\}$;\quad $U_{\mathrm{parent}(\mathrm{root})}\gets+\infty$
-\Loop
-  \State for each new $C\in\mathcal P$: $\theta_C$;\ \ $U_C\gets\min\{\ip q{\bar k_C}+\theta_C,\,U_{\mathrm{parent}(C)}\}$;\ \ $\kappa^\pm$ by Theorem~\ref{thm:bennett};\ \ $Z_C^-\gets m e^{\ip q{\bar k_C}+\kappa^-}$,\ \ $Z_C^+\gets m\,e^{\min\{\ip q{\bar k_C}+\kappa^+,\,U_C\}}$;\ \ $\hat\mu_C$, $e_C$ by~\eqref{eq:e0} or~\eqref{eq:e1} \Comment{no row read}
-  \State $\Zh_C\gets\Zh_C^\star$ by~\eqref{eq:minimax} (close) or $0$ (prune) for $C$ not exact;\quad $\Oh\gets\sum_C\Zh_C\hat\mu_C\big/\sum_C\Zh_C$ if defined
-  \State \textbf{if} $\eta:=\sum_{C\in\mathcal P}\eta(C)\le\varepsilon$ \textbf{then return} $(\Oh,\eta)$ \Comment{Theorem~\ref{thm:frontier}(ii); if all weights vanish set each $\eta(C)=\infty$}
-  \State $C^\star\gets$ a node of $\mathcal P$ that is not exact, chosen by the rule: \emph{greedy} (largest $\eta(C)$), \emph{level-order} (least depth), or \emph{best-first} (largest $U_C$)
-  \State \textbf{if} $C^\star$ is a leaf \textbf{then} score its rows, making it exact;\ \ \textbf{else} replace $C^\star$ by its nonempty children
-\EndLoop
-\end{algorithmic}
-\end{algorithm}
-Algorithm~\ref{alg:fmm} refines until the certificate closes, at latest when every leaf is exact. The number $U_C$ bounds every score in $C$ from above and is inherited by descendants, so $Z_C\le m\,e^{U_C}$ and the upper mass bound in line~3 is valid. Its output is $\varepsilon$-certified under every refinement rule, by Theorem~\ref{thm:frontier}; the rule decides only the work, which we count as $W=$ (node evaluations) $+$ (rows read).
-
-\subsection{Complexity on \texorpdfstring{$d$}{d}-dimensional key sets and the dimensional crossover}\label{sec:manifold}
-\begin{definition}[Regular hierarchy]\label{def:regular}
-For $R,c_0>0$ and an integer $d\ge1$, a hierarchy of depth $L$ is \emph{$(c_0,d)$-regular at scale $R$} if every node $C$ of depth $\ell\le L$ has $\diam\{k_j:j\in C\}\le\Delta_\ell:=c_0R\,2^{-\ell/d}$. Its \emph{leaf size} $b$ is the largest number of rows in a node of depth $L$; since the $2^L$ leaves cover $n$ rows, $2^{-L}\le b/n$.
-\end{definition}
-For a query $q$ we write $\beta=\norm q_2R$ for the score scale and $\theta_\ell=\norm q_2\Delta_\ell=c_0\beta\,2^{-\ell/d}$. Since $\bar k_C$ lies in the convex hull of the keys of $C$, $\rho_C\le\Delta_\ell$ and $\theta_C\le\theta_\ell$ for a node of depth $\ell$.
-
-\begin{lemma}[Dyadic hierarchies]\label{lem:dyadic}
-If the keys lie in an isometric copy of the cube $[-R,R]^d$ in $\R^{D}$, bisecting cells at their midpoints along the coordinates $1,2,\dots,d,1,2,\dots$ in turn yields, for every $L$, a $(4\sqrt d,d)$-regular hierarchy at scale $R$. If the keys lie in the image of the cube under a map with Lipschitz constant $\lambda>0$, the hierarchy induced by preimages is $(4\sqrt d\,\lambda,d)$-regular.
-\end{lemma}
-\begin{proof}
-Write $\ell=ad+r$ with $0\le r<d$. A cell of depth $\ell$ has $r$ sides of length $2R\,2^{-a-1}$ and $d-r$ of length $2R\,2^{-a}$, so its diameter is at most $2R\,2^{-a}\sqrt d$, and $2^{-a}=2^{r/d}2^{-\ell/d}<2\cdot2^{-\ell/d}$. A $\lambda$-Lipschitz map multiplies diameters by at most $\lambda$.
-\end{proof}
-
-\begin{theorem}[Complexity of the certified tree, part~(a): closure]\label{thm:manifold}
-Let the hierarchy be $(c_0,d)$-regular at scale $R$ with depth $L$, let $\norm{v_j}_2\le M_V$ and $D_V=\max_{i,j}\norm{v_i-v_j}_2$, and let Algorithm~\ref{alg:fmm} use ball envelopes and closures of order $r\in\{0,1\}$. Put $a_0=\tfrac74$, $a_1=\tfrac65$, and let $\bar\sigma_{V,\ell}=\max\sigma_{V,C}$ and $\bar\sigma_{q,\ell}=\max\sigma_C(q)$, both maxima over the nodes $C$ of depth at least $\ell$; thus $\bar\sigma_{q,\ell}\le\theta_\ell$.
-\begin{enumerate}
-\item[\textup{(a.i)}] \textup{(Frontier certificate.)} Let $0\le\ell\le L$, $0\le\theta\le1$. Suppose all non-exact nodes of a frontier are closed, of depth at least $\ell$ and satisfy $\theta_C\le\theta$ (one may take $\theta=\theta_\ell$ if $\theta_\ell\le1$). Then
-\begin{equation}
- \sum_{C\in\mathcal P}\eta(C)\ \le\ \tfrac14\,D_V\,\theta^{3}+a_r\,\bar\sigma_{V,\ell}\,\theta^{\,r+1}.\label{eq:afrontier}
-\end{equation}
-For $r=0$ the last term may be replaced by $3\,\bar\sigma_{V,\ell}\,\bar\sigma_{q,\ell}$. Always $\bar\sigma_{V,\ell}\le D_V/2\le M_V$; for $L_1$-Lipschitz values, $\norm{v_i-v_j}_2\le L_1\norm{k_i-k_j}_2$, we also have $\bar\sigma_{V,\ell}\le L_1\Delta_\ell/2$.
-\item[\textup{(a.ii)}] \textup{(Depth and work.)} For $\varepsilon,\beta,D_V>0$ let $p=r+1$ and $\vartheta=(\varepsilon/(a_rD_V))^{1/p}$ for bounded values, and $p=r+2$ and $\vartheta=(\varepsilon\beta/(a_rL_1R))^{1/p}$ for $L_1$-Lipschitz values. Put
-\begin{equation}
- \theta^\star=\min\bigl\{1,\ (2\varepsilon/D_V)^{1/3},\ \vartheta\bigr\},\qquad \ell^\star=\bigl\lceil d\log_2(c_0\beta/\theta^\star)\bigr\rceil_+.\label{eq:lstar}
-\end{equation}
-If $\beta=0$ or $D_V=0$, closure at the root is exact, even for $\varepsilon=0$.
-If $\ell^\star\le L$, Algorithm~\ref{alg:fmm} with the level-order rule returns an $\varepsilon$-certified output after at most $2^{\ell^\star+1}-1$ node evaluations, without reading a row, and its frontier never has more than
-\begin{equation}
- 2^{\ell^\star}<2\max\bigl\{1,(c_0\beta/\theta^\star)^{d}\bigr\}\label{eq:asize}
-\end{equation}
-nodes. If $\ell^\star>L$ it stops with $W\le n+2^{L+1}-1$.
-\item[\textup{(a.iii)}] \textup{(Rates.)} With geometry and value bounds fixed, for fixed $\beta$ the bound~\eqref{eq:asize} does not depend on $n$. For $\beta=\beta_n=O(\sqrt{\log n})$ and $0<\varepsilon\le1$ it is $O\bigl((\log n)^{d/2}\varepsilon^{-d/p}\bigr)$, with $p=1$ (bounded values, order~$0$), $p=2$ (bounded values with order~$1$, or Lipschitz values with order~$0$) and $p=3$ (Lipschitz values, order~$1$); the rate in~\eqref{eq:afrontier} does not improve beyond $p=3$, because of the term $\frac14D_V\theta^3$ contributed by the bracket of Theorem~\ref{thm:bennett}.
-\end{enumerate}
-\end{theorem}
-\begin{proof}
-(a.i) Each non-exact node has $[\ell_c,u_c]\subseteq[-\theta_C,\theta_C]\subseteq[-\theta,\theta]$, hence by~\eqref{eq:widthbound} its bracket has width at most $w:=2(\sinh\theta-\theta)$. The power series shows that $(\sinh\theta-\theta)/\theta^3$ increases for $\theta>0$, so $w\le w_1\theta^3$ with $w_1=2(\sinh1-1)<0.3505$; by convexity $e^w-1\le w\,(e^{w_1}-1)/w_1\le0.42\,\theta^3$ and $e^w\le1.42$. With $Z_C^+\le e^wZ_C^-$ and $Z_C^-+Z_{-C}^-=Z^-$,
-\[
- \delta\pi_C\le\frac{(e^w-1)Z_C^-}{2Z_C^-+2Z_{-C}^-}=\frac{e^w-1}{2}\,\frac{Z_C^-}{Z^-},\qquad \pi_C^+\le\frac{e^wZ_C^-}{Z_{-C}^-+e^wZ_C^-}\le e^w\,\frac{Z_C^-}{Z^-},
-\]
-hence $\sum_C\delta\pi_C\le0.21\,\theta^3$ and $\sum_C\pi_C^+\le1.42$, the sums over non-exact nodes. \emph{Order $0$.} Every $\hat\mu_C$ is $\bar v_C$ or $\mu_C$, a convex combination of values, and so is $\Oh$; thus $\norm{\hat\mu_C-\Oh}_2\le D_V$. By~\eqref{eq:e0}, $e_C\le\sigma_{V,C}\sinh\theta_C\le1.1753\,\bar\sigma_{V,\ell}\,\theta$. Therefore $\sum_C\eta(C)\le0.21D_V\theta^3+1.42\cdot1.1753\,\bar\sigma_{V,\ell}\theta$. Alternatively, Theorem~\ref{thm:bennett}(iii) applied to the scores $2\tilde s_j$, of variance $4\sigma_C^2(q)$ and cap $2u_c\le2$, gives $\kappa^+(2q)\le\log(1+4\sigma_C^2(q)\phi(2))$, and $\kappa^-(q)\ge0$; so the first term of~\eqref{eq:e0} is at most $(4\phi(2))^{1/2}\sigma_C(q)=(e^2-3)^{1/2}\sigma_C(q)\le2.096\,\sigma_C(q)$, and $\sum_C\pi_C^+e_C\le1.42\cdot2.096\,\bar\sigma_{V,\ell}\bar\sigma_{q,\ell}\le3\,\bar\sigma_{V,\ell}\bar\sigma_{q,\ell}$. \emph{Order $1$.} Now $\hat\mu_C=\bar v_C+a_C\Sigma_{VK,C}q$ with $a_C\le1$ and $\norm{\Sigma_{VK,C}q}_2=\norm{\frac1m\tilde V_C^\top\tilde s}_2\le\sigma_{V,C}\sigma_C(q)\le\bar\sigma_{V,\ell}\theta$, so $\norm{\hat\mu_C-\Oh}_2\le D_V+2\bar\sigma_{V,\ell}\theta$. In~\eqref{eq:e1}, $e^{-\kappa^-}-e^{-\kappa^+}\le\kappa^+-\kappa^-\le w$, $e^{-\kappa^-}\le1$ and $\max\{\xi(\ell_c),\xi(u_c)\}\le\xi(\theta)=\theta^2\phi(\theta)\le(e-2)\theta^2$, so $e_C\le\bar\sigma_{V,\ell}(\tfrac12w_1\theta^4+\tfrac12(e-2)\theta^2)\le0.5345\,\bar\sigma_{V,\ell}\theta^2$. Therefore $\sum_C\eta(C)\le0.21\theta^3(D_V+2\bar\sigma_{V,\ell}\theta)+1.42\cdot0.5345\,\bar\sigma_{V,\ell}\theta^2\le0.21D_V\theta^3+1.18\,\bar\sigma_{V,\ell}\theta^2$. Finally $\sigma_{V,C}^2=\max_{\norm u_2=1}\Var_{j\in C}\ip u{v_j}$. Each scalar projection has range at most the value diameter in $C$, bounded by $D_V$ and, in the Lipschitz case, by $L_1\Delta_\ell$. Popoviciu's inequality~\cite{popoviciu} gives the factor $1/2$ for the standard deviation, attained by two equally weighted values.
-
-(a.ii) For $\beta=0$ all scores vanish; for $D_V=0$ all values coincide, so in either case the root has $\eta=0$. Otherwise by definition $\theta_{\ell^\star}\le\theta^\star\le1$. In~\eqref{eq:afrontier} at $\ell=\ell^\star$ the first term is at most $\frac14D_V\cdot2\varepsilon/D_V=\varepsilon/2$, and the second is at most $a_r(D_V/2)\vartheta^{r+1}=\varepsilon/2$ for bounded values or $a_rL_1R(2\beta)^{-1}\vartheta^{r+2}=\varepsilon/2$ for Lipschitz values, using $\Delta_\ell=\theta_\ell R/\beta$. The level-order rule refines a node of least depth, so after at most $2^{\ell^\star}-1$ refinements, which evaluate at most $2^{\ell^\star+1}-1$ nodes including the root, every node of the frontier has depth $\ell^\star$ unless the certificate has closed earlier; at that point it closes by~(a.i). No node of depth $L$ has been selected, so no row was read. If $\ell^\star>L$, opening all leaves gives the exact output. Finally $2^{\ell^\star}<2\cdot2^{d\log_2(c_0\beta/\theta^\star)}$ when $\ell^\star\ge1$.
-
-(a.iii) Insert $\theta^\star\ge\min\{1,(\varepsilon/M_V)^{1/3},\vartheta\}$, valid because $D_V\le2M_V$, into~\eqref{eq:asize}: since $\beta^{1-1/p}\le\max\{1,\beta\}$, each of the three candidates for $c_0\beta/\theta^\star$ is $O(\max\{1,\beta\}\,\varepsilon^{-1/p})$ for $\varepsilon\le1$ and $p\le3$.
-\end{proof}
-
-For part~(a), $2^{-L}\le b/n$ makes $n\ge b\,2^{\ell^\star}$ sufficient for $\ell^\star\le L$, not necessary in general; it is equivalent for $2^L$ equal leaves. Part~(b) also treats pruning. Two pieces of geometry are needed.
-
-\begin{lemma}[Cap law]\label{lem:cap}
-Let $x$ be uniform on the sphere $R\,S^{d-1}\subset\R^d$, $d\ge2$ \textup{(}put $\nu=d-1$\textup{)}, or on the ball $R\,B^d\subset\R^d$, $d\ge1$ \textup{(}put $\nu=d+1$\textup{)}, and let $e$ be a unit vector. For $0\le h\le1$,
-\begin{equation}
- \Prob\bigl(\ip ex\ge R(1-h)\bigr)=F_\nu(h):=\tfrac12\,I_{h(2-h)}\bigl(\tfrac\nu2,\tfrac12\bigr),\qquad c_\nu\,x_h^{\nu/2}\le F_\nu(h)\le\tfrac12\,x_h^{\nu/2},\quad x_h=h(2-h),\label{eq:cap}
-\end{equation}
-where $I_x(a,b)$ is the regularized incomplete beta function and $c_\nu=1/(\nu\,\mathrm B(\tfrac\nu2,\tfrac12))$; for $1<h\le2$, $F_\nu(h)=1-F_\nu(2-h)$.
-\end{lemma}
-\begin{proof}
-The coordinate $t=\ip ex/R$ has density proportional to $(1-t^2)^{(\nu-2)/2}$ on $[-1,1]$ in both cases (for the ball, integrate over the $(d-1)$-dimensional slices of radius $R\sqrt{1-t^2}$). The substitution $y=1-t^2$ gives $\int_{1-h}^1(1-t^2)^{(\nu-2)/2}dt=\frac12\int_0^{x_h}y^{\nu/2-1}(1-y)^{-1/2}dy$ and total mass $\mathrm B(\frac\nu2,\frac12)$. For $a=\nu/2$ substitute $y=xz$: $x^{-a}I_x(a,\tfrac12)=\mathrm B(a,\tfrac12)^{-1}\int_0^1z^{a-1}(1-xz)^{-1/2}\,dz$ increases from $1/(a\,\mathrm B(a,\tfrac12))$ to $1$ as $x$ runs from $0$ to $1$.
-\end{proof}
-
-\begin{definition}[Cap regularity]\label{def:capreg}
-Let $\beta>0$ and $\norm{k_j}_2\le R$ for all $j$, so that $\abs{s_j}\le\beta$, and let $N_q(h)=\#\{j:s_j\ge\beta(1-h)\}$ count the keys in the cap of height fraction $h\in[0,2]$ about the direction of $q$. Given a continuous, strictly increasing $F:[0,2]\to[0,1]$ with $F(0)=0$ and $F(2)=1$, and $\Lambda\ge1$, the keys are \emph{$(\Lambda,F)$-cap-regular for $q$} if $N_q(h)\le\Lambda\,nF(h)$ whenever $nF(h)\ge1$, and $N_q(h)\ge1$ whenever $nF(h)\ge\Lambda$.
-\end{definition}
-For independent keys with marginal law $F$ along $q$ and $1\le\Lambda\le n$, the first condition fails with probability at most $1/\Lambda$ by Daniels' identity for the uniform empirical process~\cite[Ch.~9]{shorackwellner}, and the second with probability at most $(1-\Lambda/n)^n\le e^{-\Lambda}$; the definition is the deterministic statement that the theorem uses.
-
-\begin{theoremb}
-Let the hierarchy be $(c_0,d)$-regular at scale $R$ with depth $L$ and leaf size $b$, and let the values be arbitrary with $\norm{v_j}_2\le M_V$. Let $n\ge2$, $0<\varepsilon\le2M_V$, $\tau=\log(2nM_V/\varepsilon)$, $\smax=\max_js_j$ and $N(t)=\#\{j:s_j>\smax-t\}$.
-\begin{enumerate}
-\item[\textup{(b.i)}] \textup{(Best-first pruning.)} Algorithm~\ref{alg:fmm} in prune mode with the best-first rule selects only nodes with $U_C>\smax-\tau$, all of whose rows have $s_j>\smax-\tau-2\theta_C$. Consequently it reads at most $N(\tau+2\theta_L)$ rows and evaluates at most $1+2\sum_{\ell<L}\min\{2^\ell,N(\tau+2\theta_\ell)\}$ nodes.
-\item[\textup{(b.ii)}] \textup{(Cap law.)} If $\beta>0$, $1\le\Lambda\le n$, the keys are $(\Lambda,F)$-cap-regular for $q$ and $F(h_1)=\Lambda/n$, the number of rows read is at most
-\begin{equation}
- \Lambda\,n\,F\Bigl(h_1+\frac\tau\beta+\frac{2\Delta_L}{R}\Bigr),\label{eq:bcap}
-\end{equation}
-with $F=1$ beyond $2$. For $F=F_\nu$ with $\nu\ge2$, and whenever the argument $h$ of~\eqref{eq:bcap} is at most $1$,
-\begin{equation}
- \Lambda\,n\,F_\nu(h)\le\frac{\Lambda\,6^{\nu/2}}{6}\Bigl[\frac{\Lambda}{c_\nu}+n\Bigl(\frac\tau\beta\Bigr)^{\nu/2}+(2c_0)^{\nu/2}\,b^{\nu/(2d)}\,n^{1-\nu/(2d)}\Bigr].\label{eq:bthree}
-\end{equation}
-For fixed $b,\Lambda,c_0,d,\nu$ with $2\le\nu\le2d$, in the resolved regime $\beta\ge\tau\,(n/b)^{1/d}$ the rows read are $O(n^{1-\nu/(2d)})$: $O(n^{(d-1)/(2d)})$ on the ball $R\,B^d$ with a $(c_0,d)$-regular hierarchy, and $O(\sqrt n)$ on the sphere $R\,S^{d}$ ($d\ge2$) with a $(c_0,d)$-regular hierarchy.
-\item[\textup{(b.iii)}] \textup{(Necessity.)} Suppose every node with at least two rows has $\sigma_{V,C}\ge\vs_0>0$ and every leaf has $\chi_C\ge\chi_0>0$. Then, under every refinement rule, with pruning or with closures of order~$0$, a state of Algorithm~\ref{alg:fmm} in which $\sum_C\eta(C)\le\varepsilon$ has
-\begin{equation}
- \sum_{C\ \mathrm{not\ exact}}\pi_C\le\delta:=\frac{\varepsilon}{\min\{\vs_0\chi_0,M_V\}},\label{eq:bfloor}
-\end{equation}
-so that at least $N_{1-\delta}(p):=\min\{\abs S:\sum_{j\in S}p_j\ge1-\delta\}\ge(1-\delta)\,n\,e^{-(\smax-s_{\min})}$ rows have been read.
-\item[\textup{(b.iv)}] \textup{(Dimensional crossover.)} Let $a<g$ be powers of two with $a\ge2$, let the keys be an isometric copy of the lattice $\{-R+(2i+1)R/g:0\le i<g\}^d$, so that $n=g^d$, with the dyadic hierarchy of Lemma~\ref{lem:dyadic} of depth $L=d\log_2(g/a)$, whose leaves are cubes of $b=a^d$ rows, and let $v_j=\pm M_Ve$ for a unit vector $e$, with signs summing to zero in every leaf. Use intrinsic lattice coordinates, projecting $q$ before computing $\beta$ and the envelopes; scores change only by a common shift. Then $\sigma_{V,C}=M_V$ for every node, and every leaf has $\sigma_C(q)=\sigma_L$ and $\chi_C\ge\min\{\sigma_L,1\}/\sqrt2$, where
-\begin{equation}
- \sigma_L=\frac{\beta}{\sqrt3}\sqrt{1-a^{-2}}\,\Bigl(\frac bn\Bigr)^{1/d}\ \ge\ \frac\beta2\Bigl(\frac bn\Bigr)^{1/d}.\label{eq:sigmaL}
-\end{equation}
-For $0<\varepsilon\le M_V$ put
-\begin{equation}
- n_-(d)=b\,\Bigl(\frac{\beta M_V}{4\sqrt2\,\varepsilon}\Bigr)^{d},\qquad n_+(d)=b\,\beta^{d}\max\Bigl\{\frac{2\sqrt3\,M_V}{\varepsilon},\ 4\sqrt d\,\Bigl(\frac{M_V}{\varepsilon}\Bigr)^{1/3}\Bigr\}^{d}.\label{eq:ncrit}
-\end{equation}
-If $\varepsilon\le M_V/(2\sqrt2)$ and $n\le n_-(d)$, Algorithm~\ref{alg:fmm} with pruning or closures of order~$0$ reads, under every refinement rule, at least $N_{1/2}(p)\ge\tfrac12\,n\,e^{-2\sqrt d\,\beta}$ rows. If $n\ge n_+(d)$, the level-order rule with closures of order~$0$ certifies $\varepsilon$ with fewer than $2^{d+1}\max\{1,n_+(d)/b\}$ node evaluations and no row read, whatever $n$. For $\varepsilon\le0.8\,d^{-3/4}M_V$ the first term of the maximum prevails, and the two thresholds are $b\,c_\pm^{\,d}$ with $c_+=8\sqrt6\,c_-$.
-\item[\textup{(b.v)}] \textup{(Order-one ball crossover.)} On the lattice of~(b.iv) with the same values, use Algorithm~\ref{alg:fmm} with ball envelopes and the Cauchy--Schwarz price~\eqref{eq:e1}. Put $\alpha=\varepsilon/M_V\le1/8$ and $t=\beta\sqrt d\,(b/n)^{1/d}$. If $t\ge8\sqrt\alpha$ every refinement rule reads at least half the mass; if $t\le\sqrt\alpha/2$ level order reads no rows.
-\end{enumerate}
-\end{theoremb}
-\mfig{fig9_manifold_crossover}{Theorem~\ref{thm:manifold}, part~(b). (a),~(b)~Algorithm~\ref{alg:fmm} in prune mode with the best-first rule on $n$ keys uniform in the unit disc ($d=2$, $\nu=3$) under the dyadic hierarchy of Lemma~\ref{lem:dyadic} with $2^L=n/16$ leaves, for arbitrary unit values, $\beta=60$ and $\varepsilon=0.05$. Dark cells are the leaves that are opened, outlined cells the pruned nodes of the final frontier. By~(b.i) and~(b.ii) every row read lies in the shaded shell, whose depth below the pole is the sum of the polar height $h_1$, the thermal height $\tau/\beta$ (solid line) and the geometric height $2\Delta_L/R$ (dashed line), as in~\eqref{eq:bcap}. The shell covers $24\%$ and $87\%$ of the rows, respectively. (c)~The lattice instances of~(b.iv) from the stress test of Section~\ref{sec:numerics}, against $(n/n_-(d))^{1/d}$; in all of them $n_+(d)=(8\sqrt6)^d\,n_-(d)$. Dots: rows read by the level-order rule with closures of order~$0$. Below $n_-$, circles: fewest rows read over the three rules and two modes; bars: the bound $N_{1-\delta}(p)$ of~(b.iii). (d)~The exponent $\alpha$ of opened rows on Gaussian key sets (Table~\ref{tab:num}, left) and the threshold $d_{\mathrm{crit}}=\log(n/b)/\log c$ for $c=5.3$.}{fig:crossover}
-\begin{proof}
-(b.i) If every non-exact node has $U_C\le\smax-\tau$, a maximizer lies in an exact leaf since $\tau>0$. Then $\Oh$ is a convex combination of exact means, and for each pruned node $Z_{-C}^-\ge e^{\smax}$. Thus $\eta(C)\le2M_V\pi_C^+\le2M_Vm_Ce^{U_C-\smax}$, giving $\sum_C\eta(C)\le2M_Vne^{-\tau}=\varepsilon$. Hence best-first selects only nodes with $U_C>\smax-\tau$. Every row therein has $s_j\ge\ip q{\bar k_C}-\theta_C\ge U_C-2\theta_C$. This gives the row count by disjointness of opened leaves. Likewise at depth $\ell<L$ the refined nodes are disjoint and nonempty in that shell, so there are at most $\min\{2^\ell,N(\tau+2\theta_\ell)\}$ of them, each generating at most two children.
-
-(b.ii) Cap regularity gives $\smax\ge\beta(1-h_1)$, hence $N(t)\le N_q(h_1+t/\beta)\le\Lambda nF(h_1+t/\beta)$ for $t\ge0$, since $nF(h_1)=\Lambda\ge1$. Take $t=\tau+2\theta_L$ with $\theta_L/\beta=\Delta_L/R$. For~\eqref{eq:bthree} use $F_\nu(h)\le\frac12(2h)^{\nu/2}$ from~\eqref{eq:cap} and $(x+y+z)^{\nu/2}\le3^{\nu/2-1}(x^{\nu/2}+y^{\nu/2}+z^{\nu/2})$, then $n\,h_1^{\nu/2}\le n\,(h_1(2-h_1))^{\nu/2}\le nF_\nu(h_1)/c_\nu=\Lambda/c_\nu$ and $\Delta_L/R=c_02^{-L/d}\le c_0(b/n)^{1/d}$. In the resolved regime $h\to0$ and the middle term is at most $b^{\nu/(2d)}n^{1-\nu/(2d)}$; the exponents are $\nu=d+1$ for the ball and $\nu=d$ for $S^{d}$.
-
-(b.iii) Each leaf has at least two rows since $\chi_0>0$. For every non-exact $C$, in either mode Theorem~\ref{thm:frontier} gives $\eta(C)\ge\pi_C\min\{\vs_0\chi_C,M_V\}$. To see $\chi_C\ge\chi_0$, write $C$ as a union of leaves $C_i$ with shares $\pi_{i|C}=Z_{C_i}/Z_C$ and apply Cauchy--Schwarz to~\eqref{eq:chi}:
-\[
- \Bigl(\sum_i\pi_{i|C}\sqrt{1+\chi_{C_i}^2}\Bigr)^2\le\Bigl(\sum_i\frac{\pi_{i|C}^2\,(1+\chi_{C_i}^2)}{m_i}\Bigr)\Bigl(\sum_im_i\Bigr)=m\sum_{j\in C}p_{j|C}^2=1+\chi_C^2 .
-\]
-Hence $\eta(C)\ge\pi_C\min\{\vs_0\chi_0,M_V\}$, and summing gives~\eqref{eq:bfloor}. The exact nodes are opened leaves and carry mass at least $1-\delta$; finally $p_j\le e^{\smax}/(n\,e^{s_{\min}})$ for every row.
-
-(b.iv) Every node is a union of balanced leaves, so $\bar v_C=0$ and $\sigma_{V,C}=M_V$ by rank one. The independent leaf coordinates each have variance $(2R/g)^2(a^2-1)/12$; multiplying by $\norm q_2^2$ gives~\eqref{eq:sigmaL} since $a/g=(b/n)^{1/d}$ and $a\ge2$. For the symmetric leaf score $X=\tilde s$, $c=\E e^X=\E\cosh X\ge1+\sigma_L^2/2$ and $\E e^{2X}=2\E\cosh^2 X-1\ge2c^2-1$. Thus $\chi_C^2\ge1-c^{-2}\ge\frac12\min\{\sigma_L^2,1\}$ by concavity of $1-(1+x)^{-2}$ on $[0,\tfrac12]$ (endpoint values $0,\tfrac59$) and monotonicity beyond. For $n\le n_-(d)$ and $\varepsilon\le M_V/(2\sqrt2)$, $\min\{\sigma_L,1\}\ge2\sqrt2\,\varepsilon/M_V$. Hence~\eqref{eq:bfloor} gives $\delta\le\frac12$; the score range is at most $2\norm q_1R\le2\sqrt d\,\beta$. For $n\ge n_+(d)$, write $Y$ for the maximum in~\eqref{eq:ncrit}. The least integer $t\ge0$ with $2^t\ge\beta Y$ gives $\ell=dt\le L$ since $g/a\ge\beta Y$ is dyadic. At depth $\ell$ or deeper, boxes have at most $g2^{-t}$ points per axis, so the same variance formula gives $\bar\sigma_{q,\ell}\le\beta2^{-t}/\sqrt3\le\varepsilon/(6M_V)$. Also $\theta_\ell=4\sqrt d\,\beta2^{-t}\le(\varepsilon/M_V)^{1/3}\le1$. Thus~\eqref{eq:afrontier} in spread form gives $\sum_C\eta(C)\le M_V\theta_\ell^3/2+3M_V\bar\sigma_{q,\ell}\le\varepsilon$ at this level, reached within $2^{\ell+1}-1<2\,(2\max\{1,\beta Y\})^d$ evaluations as in~(a.ii). Finally $2\sqrt3\,M_V/\varepsilon\ge4\sqrt d\,(M_V/\varepsilon)^{1/3}$ if and only if $\varepsilon/M_V\le(\sqrt3/(2\sqrt d))^{3/2}$, and $(\sqrt3/2)^{3/2}>0.8$.
-
-(b.v) Every box contains at least $a$ points per axis, so $\theta_C\ge\beta\sqrt d\,(a-1)/g\ge t/2$. Its score variance is at least the common within-leaf variance $\sigma_L^2$. Since $m-1\ge a^d-1\ge d$,~\eqref{eq:sigmaL} gives $u_c=\min\{\theta_C,\sigma_C(q)\sqrt{m-1}\}\ge t/2$. Now $e^{\kappa^-}\le e^{\kappa_C}=1+\frac1m\sum_{j\in C}\xi(\tilde s_j)\le1+\xi(u_c)$ since $\ell_c=-u_c$ and $\phi$ increases. Since $\xi(u_c)\ge u_c^2/2$, the second term alone in~\eqref{eq:e1} gives
-\[
- \frac{e_C^{(1)}}{M_V}\ge\frac{\xi(u_c)}{2(1+\xi(u_c))}\ge\frac{u_c^2}{4+2u_c^2}\ge\frac{t^2}{16+2t^2}.
-\]
-For $t\ge8\sqrt\alpha$ this is at least $4\alpha/(1+8\alpha)\ge2\alpha$, so $\eta(C)\ge2\varepsilon\pi_C$ on every closed node. Conversely each leaf has $\theta_C\le t$; for $t\le\sqrt\alpha/2$ the leaf frontier costs at most $M_V(t^3/2+\tfrac65t^2)\le\varepsilon$ by~\eqref{eq:afrontier}.
-\end{proof}
+In a cell of diameter $h$, a degree-$r$ Taylor expansion leaves error $O(h^{r+1})$. Centring gains a power of $h$ if values vary by $O(h)$. To match these errors \emph{simultaneously} in many cells, we hide independent signs from all coarser summaries. A window vanishing on cell boundaries keeps the construction Lipschitz.
 
 \begin{samepage}
-\begin{productcor}[Order one with product masses]
-On the lattice of~(b.iv) take any values with $\norm{v_j}_2\le M_V$. At depth $dt\le L$, $t\in\mathbb Z_{\ge0}$, put $u=\beta 2^{-t}$. Exact masses and $\hat\mu_C=e^{-\kappa_C}(\bar v_C+\Sigma_{VK,C}q)$ certify error at most $M_Vu^2/6$ with no row reads. For $\varepsilon>0$ put $B=\beta\sqrt{M_V/(6\varepsilon)}$. If $n\ge bB^d$, the least such $t$ with $2^t\ge B$ certifies $\varepsilon$ on $2^{dt}<(2\max\{1,B\})^d$ frontier nodes.
-\end{productcor}
+\lead{Results.}
+A nuclear norm quantifies the cost of bounding scores (Theorem~\ref{thm:geometry}). Local mass bounds yield an output certificate (Theorem~\ref{thm:certificate}). For symmetric keys, a median gives the exact uncertainty left by first-order moments (Corollary~\ref{cor:symmetric}).\par\nopagebreak
+Only Section~\ref{sec:advice} lets values affect the public hierarchy (Table~\ref{tab:access}). On prescribed dyadic grids, one summary level gives the optimal deterministic rate (Theorem~\ref{thm:probes}). Adding row samples gives the optimal fixed-confidence rate per input and query, with a budget valid for every seed (Theorem~\ref{thm:random}). Both algorithms can fall back to a scan. Theorem~\ref{thm:price} covers unequal prices on public grids. Given public keys and a query, Section~\ref{sec:select} selects rows and first-order summaries before seeing the bounded values. The problem is NP-hard in growing dimension (Theorem~\ref{thm:selection}).\par
 \end{samepage}
-\begin{proof}
-Each cube has $m_1=g2^{-t}$ points per axis at spacing $2\delta=2R/g$. By the geometric sum the log moment generating function of the uniform law on $2i+1-m$, $0\le i<m$, $m\ge1$, is $f_m(x)=\log\bigl(\sinh(mx)/(m\sinh x)\bigr)$ for $x\ne0$, with $f_m(0)=0$. For $y>0$, $H(y)=y^2/6-\log(\sinh y/y)$ increases. Indeed $3y\sinh y\,H'(y)=(3+y^2)\sinh y-3y\cosh y$; the right side vanishes at zero and has derivative $y(y\cosh y-\sinh y)\ge0$, since the inner difference starts at zero with derivative $y\sinh y$. For $x\ne0$, $H(m\abs x)-H(\abs x)=(m^2-1)x^2/6-f_m(x)\ge0$; the bound is exact at $x=0$ or $m=1$. Hence by independence and the variance computation of~(b.iv),
-\begin{equation*}
- \kappa_C=\sum_{r=1}^d f_{m_1}(\delta q_r)\le\tfrac12\sigma_C^2(q)=(1-m_1^{-2})u^2/6\le u^2/6.\tag{31a}\label{eq:product}
-\end{equation*}
-The last inequality is strict for $\beta>0$; Hoeffding~\cite{hoeffding} with cell widths $2R\,2^{-t}$ gives $u^2/2$. One $O(d)$ sum serves the whole level. Taking $\kappa^\pm=\kappa_C$ gives $Z_C^-=Z_C^+=Z_C$ by~\eqref{eq:cgf} and $\pi_C\propto e^{\ip q{\bar k_C}}$, so~\eqref{eq:minimax} gives $\Zh_C^\star=Z_C$ and $\delta\pi_C=0$.
 
-For the balanced values of~(b.iv), $\bar v_C=0$ and $\hat\mu_C=e^{-\kappa_C}\Sigma_{VK,C}q$ as in~\eqref{eq:radius}. In general $\E_C[\tilde s v]=\Sigma_{VK,C}q$ still holds. Applying the same positivity argument before centring the values gives
-\[
- \norm{\mu_C-\hat\mu_C}_2=e^{-\kappa_C}\norm{\E_C[\xi(\tilde s)v]}_2\le M_V(1-e^{-\kappa_C})\le M_V\kappa_C\le M_Vu^2/6.
-\]
-Averaging with the exact shares preserves this bound. Since $g/a=(n/b)^{1/d}\ge B$ is dyadic, the chosen $t$ has $dt\le L$, $M_Vu^2/6\le\varepsilon$ and $2^t<2\max\{1,B\}$.
-\end{proof}
+\subsection{Related Work}
 
-\paragraph{Reading the crossover.} With $2^L\simeq n/b$, the ball scale is $\theta_L\simeq c_0\beta(b/n)^{1/d}$ (Figure~\ref{fig:crossover}); the product bound uses $u=\beta(b/n)^{1/d}$ at the leaves. For $c>1$, $n=b\,c^d$ corresponds to $d_{\mathrm{crit}}=\log(n/b)/\log c$. A related threshold holds for arbitrary partitions.
+The preliminary study~\citep{preliminary} gives the nuclear and mass bounds, the product-grid upper estimate and tree upper bounds for $r=0,1$. Its Remark~5.7(2--3) flips unopened leaves, preserving means and second moments but potentially changing mixed moments. Our signs cancel all mixed moments through degree $r$. With growing degree one root probe can suffice (Section~\ref{sec:tree}).
 
-\begin{lemma}[Quantization floor]\label{lem:floor}
-Suppose that for some $\Lambda\ge1$ and $r_0\ge0$ every open ball of radius $r\ge r_0$ in $\R^{D}$ contains at most $\Lambda n(r/R)^d$ keys. Then every set $C$ of $m$ rows with $\rho_m:=R\,(m/(2\Lambda n))^{1/d}\ge r_0$ satisfies
+\lead{Local expansions.}
+Multipole and Gaussian transforms~\citep{greengard,fgt} approximate groups of interactions by moments. FMMformer and Fast Multipole Attention use related decompositions~\citep{fmmformer,fma}. MuSe uses tilted cross-covariance at a query centroid~\citep[Eq.~13]{muse}. Equation~\eqref{eq:linear} expands at zero with uniform cell moments, as in MomentKV~\citep[App.~A.2]{momentkv}. For centred scores of magnitude at most one, \citet[App.~A, Prop.~2]{rai} gives quadratic output error and cubic log-mass error. LoD Attention~\citep{lod} and Tilt~\citep[Props.~2--3]{tilt} combine summaries with exact rows. We sharpen the mass interval using variance and propagate it through a common normalizer.
+
+\lead{What information is available?}
+\citet[Thm.~3]{retrieval} allows adaptive randomized value reads with known weights. A root mean solves the identical-key hard instance. \citet{mips} charge per key returned by a maximum inner product index. \citet[Sec.~2]{sui} use maximum row $\ell_1$ error to characterize rank requirements for bounded values. Equation~\eqref{eq:duality} recovers this norm for fixed features and arbitrary decoders.
+
+\lead{Other costs.}
+\citet[Cor.~4.6]{huang} achieve polylogarithmic query time in $n$ and $1/\varepsilon$ for planar keys, bounded input precision and a fixed number of value channels. Their data structure allows precision-dependent degree and radial range selection. We fix the degree and tree. Other models charge coreset size~\citep{cohen}, streaming memory~\citep{chen} or computation~\citep{almansong,hard}.
+
+\lead{Randomized approximation.}
+SubGen~\citep{subgen} samples within clusters to estimate the normalizer. MagicPIG~\citep{magicpig} uses locality-sensitive hashing for importance sampling. \citet{zheng} analyze random-feature attention through control variates. We adapt residual sampling from numerical integration~\citep{novak,kunsch} to a ratio whose numerator and denominator share the same draws.
+
+\section{The Cost of Bounding Scores}\label{sec:geometry}
+How much can a single ellipsoid tighten the score bound used to stop at a coarse level? On the cubes in Sections~\ref{sec:tree} and~\ref{sec:product}, one ellipsoid is optimal both on average and in the worst direction. A related calculation bounds the residual of a low-rank score approximation.
+Write $\E_C$ for the uniform average on a nonempty block $C$, $\bk=\E_C k$,
+$\Sigma_C=\E_C[(k-\bk)(k-\bk)^\top]$ and $\sigma_C^2(q)=q^\top\Sigma_Cq$.
+Let $\Sigma_Q=\E[qq^\top]$. We use $\norm{\cdot}_2,\norm{\cdot}_F,\norm{\cdot}_*$ for Euclidean, Frobenius and nuclear norms.
+
+An ellipsoid $(k-c)^\top M^{-1}(k-c)\le1$, $M\succ0$, gives score half-width $\sqrt{q^\top Mq}$. For a rank-$l$ approximation $q^\top Ak$ with $I-A=BC^\top$, the residual is bounded by $\norm{B^\top q}_2\norm{C^\top k}_2$.
+
+\begin{theorem}[Two nuclear-norm bounds]\label{thm:geometry}
+\leavevmode
+\begin{enumerate}
+\item Put $S=\Sigma_Q^{1/2}\Sigma_C^{1/2}$ and $\reff=\norm S_*^2/\norm S_F^2$, taking $\reff=1$ for $S=0$. Every ellipsoid containing $C$ satisfies
 \begin{equation}
- \tr\Sigma_C\ \ge\ \tfrac12\rho_m^2=\tfrac12R^2\Bigl(\frac{m}{2\Lambda n}\Bigr)^{2/d}.\label{eq:qfloor}
+ \sqrt{\tr(\Sigma_Q M)}\ \ge\ \norm{\Sigma_Q^{1/2}\Sigma_C^{1/2}}_*
+ =\sqrt{\reff}\,\bigl(\E_q\sigma_C^2(q)\bigr)^{1/2}.
+ \label{eq:floor}
 \end{equation}
-Consequently, if the centred keys of $C$ lie in a $d$-dimensional subspace with orthogonal projector $\Pi$ and the queries have $\beta>0$ and $\E[qq^\top]=\beta^2(R^2d)^{-1}\Pi$, then $(\E_q\sigma_C^2(q))^{1/2}\ge\beta(2d)^{-1/2}(m/(2\Lambda n))^{1/d}$, and by Theorem~\ref{thm:ell} every ellipsoid enclosing $C$ has a root-mean-square score half-width of at least $\sqrt{\reff}$ times this.
-\end{lemma}
-\begin{proof}
-The open ball of radius $\rho_m$ about $\bar k_C$ contains at most $\Lambda n(\rho_m/R)^d=m/2$ keys, so at least $m/2$ rows of $C$ have $\norm{k_j-\bar k_C}_2\ge\rho_m$, and $\tr\Sigma_C=\frac1m\sum_{j\in C}\norm{k_j-\bar k_C}_2^2\ge\frac12\rho_m^2$. Further $\E_q\sigma_C^2(q)=\tr(\E[qq^\top]\Sigma_C)=\beta^2(R^2d)^{-1}\tr\Sigma_C$.
-\end{proof}
-The hypothesis is an upper bound on the density of the keys relative to the uniform law on a ball of radius $R$, which gives mass at most $(r/R)^d$ to every ball of radius $r$. Under the same subspace and query hypotheses, for any partition with block sizes $m\ge b/2$ and $\rho_m\ge r_0$, the score spread of a block is at least $\sigma_0$ in root mean square as long as $n\le\frac{b}{4\Lambda}\,(\beta/(\sigma_0\sqrt{2d}))^{d}$, again a scale of the form $b\,c^{\,d}$; this is the deterministic counterpart of the quantization rate $(n/b)^{-1/d}$ of $d$-dimensional measures~\cite{grafluschgy}.
-
-\begin{remark}[Where Theorem~\ref{thm:ell} enters]\label{rem:link}
-For a lattice leaf and fixed-length isotropic queries in its span, $\reff=d$: every enclosing ellipsoid has root-mean-square half-width at least $\sqrt d\,\sigma_L$. The capped endpoint still enters the exponential: before parent clipping, $m e^{B(u_c)}\ge e^{u_c}$ since $\sigma^2/(u_c^2+\sigma^2)\ge1/m$ for $\sigma>0$. At resolution $(b/n)^{1/d}$ a factor $\sqrt{\reff}$ in width costs $\reff^{d/2}$ in $n$. In contrast, the spread form of~\eqref{eq:afrontier} makes the small-tolerance bases in~\eqref{eq:ncrit} agree up to $8\sqrt6$.
-\end{remark}
-
-\begin{remark}[Scope of the bounds]\label{rem:scope}
-(1) Alternating level-order closure or best-first pruning with greedy steps preserves the bounds of~(a.ii) or~(b.i) on non-greedy work: both arguments apply to arbitrary frontiers. Each extra step costs at most $\max\{2,b\}$. (2) Give a deterministic algorithm reading values leaf by leaf $q$, all keys and every node's $\bar v_C,\tilde V_C^\top\tilde V_C$. In~(b.iv) with $\beta>0$, put positive signs on each leaf's top half by score and let $H_C>0$ be the difference of its halves' conditional masses. Negating unopened leaves preserves every summary and the transcript by balance, but changes the output by $2M_V\sum_{C\ \mathrm{unopened}}\pi_CH_C$ in norm, forcing an error at least half as large on one instance. (3) Reflection need not preserve $\Sigma_{VK,C}$. The $\sqrt d$ in~(b.v) comes from the ball price~\eqref{eq:e1}, not the mixed moment. For $d\ge11$, $\alpha=\varepsilon/M_V\le1/8$ and $\beta a/g=\sqrt{6\alpha}$, the product rule reads no rows while $\sqrt{6d\alpha}\ge8\sqrt\alpha$ forces the ball rule to read half the mass. (4) The constants of~\eqref{eq:afrontier} are not optimized.
-\end{remark}
-
-\section{Numerical verification}\label{sec:numerics}
-All computations ran on CPU. Table~\ref{tab:llm} reports two frozen models, Qwen2.5-0.5B~\cite{qwen} and Qwen3-0.6B~\cite{qwen3}, with PG-19~\cite{pg19} as the 8{,}192-token test. The build notes list the scripts and data.
-
-\begin{table}[!ht]\centering\small\setlength{\tabcolsep}{7pt}
-\caption{Frozen models, 8{,}192 tokens unless stated. Theorem~\ref{thm:ell}: ranges for $64$-key blocks over time order, PCA bisection, two $k$-means variants and query-metric PCA; nats except for $\reff$. Theorem~\ref{thm:gauge}: group-gauge truncation at $r=D/2$; the worst r.m.s.\ ratio $\sqrt{D-r}$ is shown for scale. Theorems~\ref{thm:spec} and~\ref{thm:rms}: Algorithm~\ref{alg:s2ra}, uncentred spectral test. We check $\norm{W_{O,h}(\Oh_h-O_h)}_2$ against~\eqref{eq:budget} at every layer, head and step at four tolerances in each of four runs per model. Logical reads count prefix rows selected per group and step, on average, out of $8{,}128$; KL is the mean divergence from dense to approximate predictions.}\label{tab:llm}
-\begin{tabular}{@{}rlcc@{}}\toprule
-Theorem & Quantity & Qwen2.5-0.5B, $D=64$ & Qwen3-0.6B, $D=128$\\\midrule
-\ref{thm:ell} & effective dimension $\reff$, median & $10.4$--$25.3$ & $8.0$--$20.3$\\
- & floor of~\eqref{eq:floor} & $6.75$--$7.89$ & $4.75$--$6.36$\\
- & best combined envelope, median slack & $6.37$--$9.10$ & $5.50$--$9.35$\\
- & within-block score spread, median & $1.34$--$2.03$ & $1.01$--$2.09$\\
- & block maxima, standard deviation across blocks & $2.03$--$2.65$ & $2.08$--$2.82$\\\addlinespace[3pt]
-\ref{thm:gauge} & median certificate over r.m.s.\ residual, $r=D/2$ & $4.9$ & $7.5$\\
- & for scale, $\sqrt{D-r}$ & $5.7$ & $8.0$\\\addlinespace[3pt]
-\ref{thm:spec}, \ref{thm:rms} & budget checks (violations) & $344{,}064$ ($0$) & $458{,}752$ ($0$)\\
- & largest realized error over budget & $0.244$ & $0.469$\\
- & $\eres=0.05$: value rows read (skipped) & $862$ ($89.4\%$) & $337$ ($95.9\%$)\\
- & $\eres=0.05$: KL & $6\times10^{-5}$ & $1.7\times10^{-4}$\\
- & $\eres=0.10$: value rows read (skipped) & $372$ ($95.4\%$) & $156$ ($98.1\%$)\\
- & $\eres=0.10$: KL & $3.3\times10^{-4}$ & $7.8\times10^{-4}$\\\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Theorems~\ref{thm:ell} and~\ref{thm:gauge}: the barrier.} Across both models the floor~\eqref{eq:floor} is $4.8$--$7.9$ nats against a median within-block spread of $1.0$--$2.1$ nats. The best combined envelope leaves $5.50$--$9.35$ nats of median slack, larger than the standard deviation of the block maxima. At half rank the median gauge certificates are $4.9$ and $7.5$ times the respective root-mean-square residuals.
-
-\paragraph{Theorems~\ref{thm:ols} and~\ref{thm:spec}: projection.} \texttt{verify\_projected.py} tests~\eqref{eq:spec} and the Gram and pivoted QR evaluations on $1{,}152$ synthetic segments ($672$ rank deficient) at $34{,}176$ scan states ($29{,}568$ partially cold). Including sharpness, metric optimality and Theorem~\ref{thm:rope}(iii), all $357{,}155$ checks passed.
-
-\paragraph{Theorems~\ref{thm:spec} and~\ref{thm:rms}: closed loop.} The Qwen runs used the \emph{uncentred} test of Algorithm~\ref{alg:s2ra} at every layer for 64 teacher-forced positions after dense prefill. Each model was tested on three domains at 4{,}096 tokens and one at 8{,}192, with $\eres\in\{0.01,0.02,0.05,0.10\}$. None of $802{,}816$ checks violated~\eqref{eq:budget}; the largest error-to-budget ratio was $0.469$. At 8{,}192 tokens and $\eres=0.05$ the operator skips $89.4\%$ and $95.9\%$ of prefix value rows.
-
-\begin{table}[t]\centering\small
-\caption{Numerical illustration of Theorem~\ref{thm:manifold}. Left: a greedy variant of Algorithm~\ref{alg:fmm} ($b=64$, relative tolerance $0.05$) on noisy Gaussian key sets of latent dimension $d$ in $\R^{64}$; share of rows in opened leaves and envelope slack in nats at $n=8{,}192$, the slack divided by $(b/n)^{1/d}$ (``scaled''), and the exponent $\alpha$ of opened rows over $n=512,\dots,8{,}192$. Right: lattice instances of part~(b.iv) with $M_V=1$; rows read by Algorithm~\ref{alg:fmm} under the level-order, best-first and greedy rules with closures of order~$0$, and the lower bound $N_{1-\delta}(p)$ of~(b.iii) where $\delta<1$, using the measured minimum leaf $\chi_C$.}\label{tab:num}
-\begin{minipage}[t]{.40\linewidth}\centering\setlength{\tabcolsep}{5.5pt}
-\begin{tabular}[t]{@{}rrrrr@{}}\toprule
-$d$ & Opened & Slack & Scaled & $\alpha$\\\midrule
-2 & 2.9\% & 0.07 & 0.7 & 0.07\\
-3 & 12.3\% & 0.52 & 2.6 & 0.43\\
-4 & 27.0\% & 1.31 & 4.4 & 0.59\\
-6 & 70.7\% & 2.31 & 5.2 & 0.87\\
-8 & 87.3\% & 2.94 & 5.4 & 0.95\\
-12 & 97.4\% & 3.64 & 5.5 & 0.99\\
-16 & 99.0\% & 3.97 & 5.4 & 1.00\\
-24 & 99.8\% & 4.19 & 5.1 & 1.00\\\bottomrule
-\end{tabular}
-\end{minipage}\hfill
-\begin{minipage}[t]{.57\linewidth}\centering\setlength{\tabcolsep}{3.6pt}
-\begin{tabular}[t]{@{}rrrrr rrr r@{}}\toprule
- & & & & & \multicolumn{3}{c}{Rows read} & \\\cmidrule(lr){6-8}
-$d$ & $n$ & $b$ & $\beta$ & $\varepsilon$ & level & best & greedy & $N_{1-\delta}$\\\midrule
-\multicolumn{9}{@{}l}{\emph{$n\ge n_+(d)$: level order reads no rows}}\\
-2 & 4{,}096 & 4 & 0.6 & 0.30 & 0 & 40 & 0 & --\\
-3 & 4{,}096 & 8 & 0.5 & 0.35 & 0 & 0 & 0 & --\\
-1 & 1{,}024 & 2 & 30 & 0.30 & 0 & 0 & 0 & --\\\addlinespace[2pt]
-\multicolumn{9}{@{}l}{\emph{$n\le n_-(d)$: rows carrying mass $1-\delta$ must be read}}\\
-2 & 256 & 4 & 6 & 0.05 & 256 & 72 & 40 & 25\\
-3 & 512 & 8 & 4 & 0.05 & 504 & 256 & 184 & 114\\
-2 & 1{,}024 & 16 & 12 & 0.02 & 960 & 272 & 192 & 114\\
-3 & 512 & 8 & 20 & 0.20 & 512 & 128 & 128 & 52\\\bottomrule
-\end{tabular}
-\end{minipage}
-\end{table}
-
-\paragraph{Theorem~\ref{thm:manifold}: stress test.} On cubes, balls and lattices, \texttt{verify\_thm12.py} tests the closures, frontier and work bounds, pruning shells, mass floors and crossover thresholds. The product rule was compared with dense attention on $600$ frontiers ($15{,}696$ cube evaluations). All $453{,}708$ checks of $76$ relations passed. For $d=2$, $\beta=1$, $1$-Lipschitz values and $\varepsilon=0.05$, part~(a.ii) gives $\ell^\star=9$ for order~$1$; level-order stopped at depth $2$ with $4$ nodes after $7$ evaluations for each of $n=1{,}024$, $4{,}096$ and $16{,}384$. Over this range on balls in the resolved regime, best-first pruning gave fitted row exponents $0.19$ ($d=2$) and $0.16$ ($d=3$), below the bounds $\tfrac14$ and $\tfrac13$.
-
-\paragraph{Theorem~\ref{thm:manifold}: the crossover.} Table~\ref{tab:num} (right) shows both lattice regimes. On noisy Gaussian keys (left), we used PCA bisection, intersected envelopes and the better of two sharpened closure bounds per node. There were no violations in $480$ queries. For $d\ge6$ the scaled slack ranges from $5.1$ to $5.5$; taking $c=5.3$ gives $d_{\mathrm{crit}}=2.9$ at $n/b=128$, while the measured exponent crosses $\tfrac12$ between $d=3$ and $4$. A $128$-way PCA partition of the two language models retains $57\%$ and $60\%$ of key variance within blocks, suggesting $d\approx17$--$19$ under the fit $128^{-2/d}$. At relative tolerances $0.01$--$0.10$ the tree opens $54$--$96\%$ of rows. Finally, of two matched two-layer byte Transformers, the one with $4$-dimensional keys reaches $3.94$ bits per byte against $4.01$ for $32$-dimensional keys, with participation ranks $2.1$ and $15.8$. At $n=4{,}096$ and relative tolerances $0.05$, $0.01$, $0.002$, mean greedy work is $16$, $75$, $322$ against $1{,}849$, $2{,}390$, $2{,}852$, with exponents $0.17$--$0.37$ against $0.81$--$0.88$ and no violation.
-\paragraph{Machine verification.} The Lean~4 proofs in \texttt{lean\_proofs/} cover finite Gibbs and tilt identities, the raw-cache adversary, finite-law ellipsoid floor, sharp bracket, rotation and gauge bounds, least squares, projected and frontier certificates, normalization, lattice inequalities and the product corollary from log-sinh to dense-output error. They exclude Gaussian limits, general spectral approximation, the continuous cap law and full tree traversal.
-\section{Discussion, open problems and conclusion}\label{sec:discussion}
-\paragraph{What the dichotomy says.} Masses in~\eqref{eq:partition} depend exponentially on scores; envelopes can be costly and query reuse can fail (Theorems~\ref{thm:ell}, \ref{thm:gauge}, \ref{thm:tilt}). Means are linear in the weights. Least squares removes the part of the weights affine in the keys, and a few reads control the global $\ell_2$ tail in phase~II (Theorems~\ref{thm:gibbs}, \ref{thm:ols}, \ref{thm:spec}). The cubic bracket sets the highest order in~\eqref{eq:afrontier}. On product lattices, exact masses and positivity replace the ball radius by the score spread, saving a factor of order $\sqrt d$ in the order-one threshold base. The gain requires no new value statistic: it comes from the law of the keys and the choice of price.
-
-\paragraph{Open problems.}
-\begin{enumerate}[label=\arabic*.]
-\item \emph{Randomized importance sketches.} All lower bounds here concern deterministic certificates. Theorem~\ref{thm:tilt} shows how reuse of a fixed neighbouring query can fail, but not a sketch drawn afresh. Is there a summary of $o(n)$ rows that returns $\Oh$ with $\norm{\Oh-O}_2\le\varepsilon$ with a \emph{certified} failure probability $\delta$, uniformly over queries, whose size is governed by the participation ratio of Theorem~\ref{thm:gibbs} rather than by $n$? Theorem~\ref{thm:spec}(iii) suggests that in phase~II the variance of such a sketch is carried by boundedly many rows.
-\item \emph{Average case against worst case in the nuclear floor.} Theorem~\ref{thm:ell} is attained by a law concentrated on the principal axes of the block. For $m$ independent Gaussian keys the maximum centred score along a fixed nondegenerate direction is typically of order $\sigma_C(q)\sqrt{2\log m}$, far below $\sqrt{\reff}\,\sigma_C(q)$ when $\reff\gg\log m$. Determine the least half-width of a summary of bounded size that is valid for all but a $\delta$-fraction of the rows of a block, and the cost of the exceptional rows in the certificate of Theorem~\ref{thm:frontier}.
-\item \emph{Sharp crossover.} The thresholds $n_\pm(d)$ of Theorem~\ref{thm:manifold}(b.iv) differ by $8\sqrt6$ in the small-tolerance base. Is there a constant $c^\star$ with $\ncrit(d)=b\,(c^\star\beta M_V/\varepsilon)^{d(1+o(1))}$, and is it the same for all quasi-uniform key sets? For order one the product corollary removes $\sqrt d$. Without a factorized mass law, can the summaries of Section~\ref{sec:frontier} alone improve on $\beta\sqrt{dM_V/\varepsilon}$ uniformly over non-product sets, or is there a matching information-theoretic lower bound?
-\item \emph{Instance optimality of the greedy rule.} The level-order and best-first rules have the worst-case guarantees of Theorem~\ref{thm:manifold}; the greedy rule is often competitive. Is its frontier within a constant factor of the smallest certified frontier of the given hierarchy?
-\item \emph{Beyond the cubic rate.} With third cumulants of the keys stored per node, the bracket of Theorem~\ref{thm:bennett} can be replaced by one of quartic width. What is the sharp bracket given $k$ moments and a support, and does the frontier exponent improve to $d/(k+1)$?
-\item \emph{The optimal dimension of an attention head.} Small $d$ favours closure. For two competitors separated by a cap height of order $n^{-2/\nu}$, odds of $n:1$ require $\beta\gtrsim n^{2/\nu}\log n$. In the resolved regime, (b.ii) bounds the rows read by $O(n^{1-\nu/(2d)})$. Which dimension $d(n)$ minimizes certified work for a prescribed mixture of diffuse and addressed queries?
+For positive definite moments the bound is sharp over laws with the specified covariance.
+\item Let $q,k$ be independent with positive definite second moments $M_Q,M_K$. Write
+$M_Q^{1/2}M_K^{1/2}=\Phi\diag(\lambda)\Psi^\top$, a singular value decomposition in decreasing order. For $0\le l<D$,
+\begin{equation}
+ \begin{aligned}
+ \min_{\substack{\rank A\le l\\ I-A=BC^\top}}
+ \bigl(\E\norm{B^\top q}_2^2\norm{C^\top k}_2^2\bigr)^{1/2}
+ &=\sum_{i>l}\lambda_i,\\
+ \min_{\rank A\le l}\bigl(\E\abs{q^\top(I-A)k}^2\bigr)^{1/2}
+ &=\Big(\sum_{i>l}\lambda_i^2\Big)^{1/2}.
+ \end{aligned}
+ \label{eq:gauge}
+\end{equation}
+One change of coordinates attains both minima for every $l$.
 \end{enumerate}
+\end{theorem}
 
-\paragraph{Conclusion.} Certified softmax attention is limited by geometry on the key side and freed by linearity on the value side. Every enclosing ellipsoid pays the Schatten-1 norm of the query--key interaction, and, for independent queries and keys, every factorized Cauchy--Schwarz certificate pays the nuclear tail of the balanced spectrum; least squares lets one spectral norm per segment certify the values against just the part of the weights orthogonal to the design; and on sufficiently resolved $d$-dimensional sets a certified tree needs only $O((\max\{1,\beta\}/\varepsilon^{1/p})^d)$ frontier nodes. On balanced lattices the order-one ball test can require half the mass, yet the product law can certify the same tolerance without reading a row.
+\mfig{fig2_schatten_floor}{The ellipsoid bound for 64 planar keys and isotropic unit queries.
+(a) Four enclosures of the keys. The shaded $M^\star$ encloses the four atoms of an extremal law with the same covariance. (b) Directional half-widths in units of r.m.s.\ score spread.
+(c) Averaging over directions gives the floor $\sqrt{\reff}$.}{fig:floor}
 
-{\small
-\bibliographystyle{abbrv}
-\bibliography{references}}
+\begin{proof}
+We use the inequality $\norm{BC^\top}_*\le\norm B_F\norm C_F$. If $U\Lambda V^\top$ is a compact singular value decomposition of $BC^\top$, then
+\[
+ \norm{BC^\top}_*=\tr(U^\top BC^\top V)
+ \le \norm{U^\top B}_F\norm{V^\top C}_F
+ \le \norm B_F\norm C_F .
+\]
+Averaging containment gives
+\[
+ \tr(M^{-1}\Sigma_C)+(\bk-c)^\top M^{-1}(\bk-c)\le1 .
+\]
+Factor $S=(\Sigma_Q^{1/2} M^{1/2})(M^{-1/2}\Sigma_C^{1/2})$.
+The first factor has squared Frobenius norm $\tr(\Sigma_Q M)$ and the second has squared norm at most one. Also $\E_q\sigma_C^2(q)=\norm S_F^2$.
+
+For equality, diagonalize $SS^\top$ with eigenpairs $(s_i^2,f_i)$, set $\nu=\sum_i s_i$ and $g_i=\Sigma_Q^{-1/2}f_i$. Put mass $s_i/(2\nu)$ at each point
+$\bk\pm\sqrt{\nu s_i}\,g_i$. Its covariance is $\sum_i s_i^2g_i g_i^\top=\Sigma_C$.
+All atoms lie on the ellipsoid with centre $\bk$ and shape
+$M^\star=\nu\sum_i s_i g_i g_i^\top$, for which $\tr(\Sigma_Q M^\star)=\nu^2$.
+
+For (ii) write $T=M_Q^{1/2}(I-A)M_K^{1/2}$. Independence separates the first loss into two factors. Conditioning on the query in the second gives
+\begin{align*}
+ \E\norm{B^\top q}_2^2\norm{C^\top k}_2^2
+   &=\norm{M_Q^{1/2}B}_F^2\norm{M_K^{1/2}C}_F^2
+     \ \ge\ \norm T_*^2,\\
+ \E\abs{q^\top(I-A)k}^2
+   &=\tr\!\bigl(M_Q(I-A)M_K(I-A)^\top\bigr)
+     =\norm T_F^2 .
+\end{align*}
+The matrix subtracted from $M_Q^{1/2}M_K^{1/2}$ in $T$ has rank at most $l$. Singular value truncation therefore gives the two tail lower bounds~\citep{mirsky}.
+
+To attain them with the same coordinates at every rank, write $\Lambda=\diag(\lambda)$ and set
+\[
+ \tilde q=\Lambda^{1/2}\Phi^\top M_Q^{-1/2}q,\qquad
+ \tilde k=\Lambda^{1/2}\Psi^\top M_K^{-1/2}k .
+\]
+Indeed $\tilde q^\top\tilde k=q^\top k$ since $\Phi\Lambda\Psi^\top=M_Q^{1/2}M_K^{1/2}$. Both transformed second moments equal $\Lambda$. Keep the first $l$ coordinates for the approximation and use the remaining coordinates for $B^\top q,C^\top k$. The tail dot product has second moment $\sum_{i>l}\lambda_i^2$. Independence gives $(\sum_{i>l}\lambda_i)^2$ for the second moment of the product of tail norms.
+\end{proof}
+
+Equation~\eqref{eq:floor} applies the ellipsoid duality of \citet{nikolov} in the query metric. For independent uniform rows of $Q,K\in\R^{m\times D}$, the second objective in~\eqref{eq:gauge} is $\norm{KQ^\top-KA^\top Q^\top}_F/m$, as in KQ-SVD~\citep[Thm.~2]{kqsvd}. The first gives the optimal factorized certificate.
+
+The ratios of the two relevant spectral norms obey $\norm S_*/\norm S_F\le\sqrt{\rank S}$ for $S\ne0$ and $\norm{\lambda_{>l}}_1/\norm{\lambda_{>l}}_2\le\sqrt{D-l}$. In Figure~\ref{fig:floor}, $M^\star$ misses 28 of the 64 keys. Both balls in Figure~\ref{fig:support} attain the $\sqrt d$ floor for isotropic queries, yet the outputs differ.
+
+
+\subsection{When the Average and Worst Directions Have the Same Cost}\label{sec:cube}
+
+Consider a regular product of $a\ge2$ equally spaced points per axis in $\R^d$, centred at zero and spanning $[-b,b]^d$. For unit queries with $\E qq^\top=I_d/d$, the smallest mean squared half-width equals the smallest worst-case squared half-width. Over ellipsoids containing the grid,
+\[
+ \min_{c,M}\ \frac{\tr M}{d}
+ \ =\ \min_{c,M}\ \max_{\norm q_2=1}q^\top Mq
+ \ =\ db^2 .
+\]
+To apply Theorem~\ref{thm:geometry}(i), put equal mass on the $2^d$ corners. Every enclosure contains them. Their covariance is $b^2I_d$, so the nuclear lower bound is $\sqrt d\,b$. The maximum dominates the mean, and the ball $M=db^2I_d$ attains both bounds. This uses the support of the cell even if the actual rows have much less mass at its corners.
+
+For the uniform law on all grid points, the key covariance is also isotropic. Thus all the singular values in~\eqref{eq:gauge} coincide for independent isotropic queries. At rank $l$ the best factorized bound costs $\sqrt{d-l}$ times the actual optimal r.m.s.\ score error. Both examples distinguish the price of a geometric enclosure from the spread of the scores inside it. We next use that spread to narrow the interval for the softmax mass.
+
+\section{From Local Moments to an Output Certificate}\label{sec:certificate}
+A frontier partitions the rows into nonempty cells, with individual reads treated as singletons. Put
+\[
+ X=\ip q{k-\bk},\qquad A_C=|C|e^{\ip q\bk},\qquad
+ z_C=\E_C e^X,\qquad \kappa_C=\log z_C .
+\]
+The exact mass and numerator are $A_Cz_C$ and $A_C\E_C[e^Xv]$.
+Fix $\MV>0$ with $\norm{v_j}_2\le\MV$. Write $\bv=\E_C v$,
+$\mix=\E_C[(v-\bv)(k-\bk)^\top]$. Centring gives
+\begin{equation}
+ \E_C X=0,\qquad \E_C[(1+X)v]=\bv+\mix q.
+ \label{eq:linear}
+\end{equation}
+
+\subsection{A Sharp Mass Interval}
+Let $\ell_c\le X\le u_c$. The ellipsoid in Section~\ref{sec:geometry} gives endpoints $\ip q{c-\bk}\pm\sqrt{q^\top Mq}$. A ball of radius $\rho_C$ about $\bk$ gives $\pm\theta_C$ with $\theta_C=\norm q_2\rho_C$. Write $m=|C|$ and $\sigma^2=\E_C X^2$.
+
+If $m>1$, intersect the interval with $[-\sigma\sqrt{m-1},\sigma\sqrt{m-1}]$ by Cauchy--Schwarz on the other rows~\citep{samuelson}. For $\sigma>0$, $a\ne0$, put
+\begin{equation}
+ B(a)=\log\left(\frac{a^2 e^{-\sigma^2/a}+\sigma^2 e^a}{a^2+\sigma^2}\right).
+ \label{eq:bennett}
+\end{equation}
+\begin{lemma}[Two-point bracket]\label{lem:bracket}
+For $\sigma>0$, $B(\ell_c)\le\kappa_C\le B(u_c)$. Both bounds are sharp over all probability laws on $[\ell_c,u_c]$~\citep[Thm.~1]{senetaweber}. As $\Delta=u_c-\ell_c\to0$,
+\begin{equation}
+ B(u_c)-B(\ell_c)=\frac{\sigma^2\Delta}{6}
+ \left(1-\frac{\sigma^2}{|\ell_cu_c|}\right)+O(\Delta^4).
+ \label{eq:width}
+\end{equation}
+For $\Delta\le1$ the remainder is at most $4\Delta^4$ in absolute value. For $\sigma=0$ both endpoints are zero.
+\end{lemma}
+
+\mfig{fig3_bennett_bracket}{(a) Contact quadratics for $[\ell_c,u_c]=[-2,1.6]$, $\sigma^2=1$. Chords at zero give the exponential moments. (b) Cubic width under rescaling, compared with the range bound $\Delta^2/8$~\citep{hoeffding}.}{fig:bracket}
+
+\begin{proof}
+Write $\phi(x)=\int_0^1(1-t)e^{tx}\,dt$, an increasing function satisfying $e^x=1+x+x^2\phi(x)$.
+For $a\in\{\ell_c,u_c\}$ take $b=-\sigma^2/a$.
+Averaging $(u_c-X)(X-\ell_c)\ge0$ gives $\sigma^2\le-\ell_cu_c$~\citep{bhatiadavis}, so $b$ belongs to the interval.
+The contact polynomial in Figure~\ref{fig:bracket}(a)
+\[
+ Q_a(x)=e^b\bigl(1+(x-b)+(x-b)^2\phi(a-b)\bigr)
+\]
+majorizes $e^x$ for $x\le a$ and minorizes it for $x\ge a$. Its expectation depends only on the first two moments. Assign probability $\sigma^2/(a^2+\sigma^2)$ to $a$ and the remaining mass to $b$. This pair has mean zero and variance $\sigma^2$. At both atoms $Q_a$ agrees with the exponential, so the comparison is tight and its expectation is $e^{B(a)}$~\citep{bennett}.
+
+For the width, let $\E_a$ denote expectation under this pair. Both atoms have magnitude at most $\Delta$. For $\Delta\le1$, Taylor's theorem gives
+\[
+ \left|\E_a e^X-1-\frac{\sigma^2}{2}-\frac{\E_a X^3}{6}\right|
+ \le \frac{e}{24}\Delta^4 .
+\]
+Moreover $0\le t=\E_a e^X-1\le(e-2)\Delta^2$ by the exponential series. Since $0\le t-\log(1+t)\le t^2/2$, replacing the log moment by $\sigma^2/2+\E_a X^3/6$ costs at most $2\Delta^4$. On the two atoms $X^2=(a-\sigma^2/a)X+\sigma^2$. Multiply by $X$ and average to get $\E_a X^3=\sigma^2(a-\sigma^2/a)$. In the difference of log moments the variance terms cancel, leaving
+\[
+ \frac{\E_{u_c} X^3-\E_{\ell_c} X^3}{6}
+ =\frac{\sigma^2}{6}\left(u_c-\ell_c+\sigma^2\left(\frac1{\ell_c}-\frac1{u_c}\right)\right)
+ =\frac{\sigma^2\Delta}{6}\left(1-\frac{\sigma^2}{|\ell_c u_c|}\right).
+\]
+The two remainders sum in absolute value to at most $4\Delta^4$.
+\end{proof}
+
+\subsection{One Normalization for the Frontier}
+Exponentiating the endpoints of Lemma~\ref{lem:bracket} gives an interval $1\le z_C^-\le z_C\le z_C^+$. We can use any such interval in what follows. Sum the uncorrected and upper masses,
+\[
+ A=\sum_C A_C,\qquad U=\sum_C A_Cz_C^+,\qquad A\le Z\le U.
+\]
+For a singleton take $z_C^-=z_C^+=1$. Its exact numerator then shares a denominator with estimates from larger cells.
+
+\begin{theorem}[Certified frontier]\label{thm:certificate}
+The first-order estimate satisfies
+\begin{equation}
+ \Oh_1=\frac{\sum_C A_C(\bv+\mix q)}{U},
+ \qquad
+ \norm{O-\Oh_1}_2\le \MV(1-A/U).
+ \label{eq:one}
+\end{equation}
+For a polynomial $P$ suppose
+$\E_C|e^X-P(X)|\le b_C$ and $\max_{j\in C}\norm{v_j-\bv}_2\le R_C$.
+Set $T_C=\E_C[P(X)(v-\bv)]$. Then
+\begin{equation}
+ \Oh_{\mathrm c}=\frac{\sum_C A_C(z_C^+\bv+T_C)}{U},
+ \qquad
+ \norm{O-\Oh_{\mathrm c}}_2\le
+ \frac{\sum_C A_C\bigl(2\MV(z_C^+-z_C^-)+R_C b_C\bigr)}{U}.
+ \label{eq:center}
+\end{equation}
+For $P(x)=1+x$ one may take $T_C=\mix q$ and $b_C=z_C^+-1$.
+\end{theorem}
+\begin{proof}
+Put $\xi(x)=e^x-1-x\ge0$. Its mean is $z_C-1$. By~\eqref{eq:linear},
+\[
+ U(O-\Oh_1)=(U-Z)O+\sum_C A_C\E_C[\xi(X)v].
+\]
+The two terms have norms at most $\MV(U-Z)$ and $\MV(Z-A)$. Their sum proves~\eqref{eq:one}.
+For the centred estimate, write the exact local numerator as
+\[
+ \E_C[e^X v]=z_C\bv + T_C + \E_C[(e^X-P(X))(v-\bv)].
+\]
+Subtract the proposed numerator and distribute $(U-Z)O$ across the cells. This yields
+\[
+ U(O-\Oh_{\mathrm c})=\sum_C A_C\left((z_C^+-z_C)(O-\bv)
+       +\E_C[(e^X-P(X))(v-\bv)]\right).
+\]
+Apply the triangle inequality and $\norm{O-\bv}_2\le 2\MV$.
+\end{proof}
+
+For $v_j=c$ with $\norm c_2=\MV$, \eqref{eq:one} returns $(A/U)c$ and attains its bound, while~\eqref{eq:center} returns $c$. For $P(x)=1+x$, Lemma~\ref{lem:bracket} gives $z_C^+-z_C^-=O(\theta_C^3)$ and $b_C=O(\theta_C^2)$. Both terms in~\eqref{eq:center} are cubic if $R_C=O(\theta_C)$.
+
+\subsection{Exact Recovery Error for Symmetric Keys}\label{sec:isotropic}
+Consider one block with known keys. Let $F$ have rows $(1,k_j^\top)$ and $V$ have rows $v_j^\top$. A decoder $\mathcal D$ observes $F^\top V$ and any statistic $S$ with $S(-V)=S(V)$. At fixed $K,q$, the minimax error is
+\begin{align}
+ \mathcal R(K,q)&=\inf_{\mathcal D}\ \sup_{\max_j\norm{v_j}_2\le\MV}
+ \norm{V^\top p-\mathcal D(F^\top V,S(V))}_2 \notag\\
+ &=\MV\min_a\norm{p-Fa}_1
+ =\MV\max_{\substack{F^\top w=0\\\norm w_\infty\le1}}p^\top w.
+ \label{eq:duality}
+\end{align}
+\citet[Sec.~2.1, Lemma~1]{kimson} use the same $\ell_1$ duality for adaptive nonlinear decoders reading two scalars from an optimized linear cache. Here the features are fixed, values are vectors and $S$ is sign-invariant.
+
+The estimate $V^\top Fa$ is computable and has error at most $\MV\norm{p-Fa}_1$. Writing $p-Fa=s-t$ with $s,t\ge0$ gives objective $\mathbf1^\top(s+t)$. In the dual, the free variable $a$ forces $F^\top w=0$ and the slacks force $|w_j|\le1$. Linear programming duality equates the optima.
+
+For optimal $w$ and a unit vector $e$, the assignments $V=\pm\MV w e^\top$ give identical observations and opposite outputs $\pm\MV(p^\top w)e$. Any decoder incurs at least half their separation on one input~\citep{recovery}.
+
+\begin{corollary}[Symmetric keys]\label{cor:symmetric}
+Suppose $k-\bar k$ has a centrally symmetric law. Put $X=\ip q{k-\bar k}$ and let $m$ be a median of $\abs X$. Then
+\begin{equation}
+ \boxed{\displaystyle
+ \mathcal R(K,q)=\MV\frac{\E\abs{\cosh X-\cosh m}}{\E\cosh X}.}
+ \label{eq:median}
+\end{equation}
+If the keys have centred radius at most $\rho$ and covariance $\rho^2 I_d/d$, with $d\ge2$ and $\theta=\rho\norm q_2$, then
+\begin{equation}
+ \mathcal R(K,q)\ \le\ \MV\frac{\cosh\theta-1}{d+\cosh\theta-1}.
+ \label{eq:axis}
+\end{equation}
+The bound is attained by the uniform law on the $2d$ axis points $\pm\rho e_i$ for an axial query.
+\end{corollary}
+\begin{proof}
+Symmetry gives $z=\E e^X=\E\cosh X$. Approximate $e^X$ by the secant
+$L(X)=\cosh m+(\sinh m/m)X$, using the tangent $1+X$ for $m=0$.
+
+By strict convexity $e^X-L(X)$ is positive for $|X|>m$, negative for $|X|<m$, and zero at equality.
+Choose $w$ equal to the residual sign away from ties. If $n_+,n_-,n_0$ count positive, negative and zero residuals, the median property gives $|n_+-n_-|\le n_0$. When $n_0>0$, set every tied entry to $(n_--n_+)/n_0$. Then $\E w=0$. Because $w$ is even in $X$, central symmetry also gives $\E[w(k-\bar k)]=0$.
+The affine function $L(X)/(nz)$ belongs to the column space of $F$. Together with $w$ it gives feasible points in the two programs in~\eqref{eq:duality}. Their objectives agree because
+\[
+ \E|e^X-L(X)|=\E[w(e^X-L(X))]=\E[w\cosh X]=\E|\cosh X-\cosh m|.
+\]
+The power series makes $(\cosh x-1)/x^2$ increasing for $x>0$. Since $\E X^2=\theta^2/d$, this gives $z\le1+(\cosh\theta-1)/d$. Apply~\eqref{eq:one}. On the axes $m=0$ gives equality throughout.
+\end{proof}
+
+\mfig[!htbp]{fig4_recovery}{The median rule on ten equally weighted scores $\pm j/4$, $1\le j\le5$.
+(a) The secant touches $e^x$ at $\pm m$ with $m=3/4$.
+(b) The two ties receive weight zero. The remaining signs balance and annihilate the linear feature.
+(c) Varying the contact magnitude $t$ minimizes the normalized $\ell_1$ loss at $m$, where it equals the dual value.}{fig:recovery}
+
+Figure~\ref{fig:recovery} explains the median. For any contact magnitude $t\ge0$ the residuals at $X$ and $-X$ have the same sign and sum to $2(\cosh X-\cosh t)$. Minimizing over secants therefore fits a constant to $\cosh X$ in $\ell_1$.
+
+Symmetric scores alone do not suffice. The keys $(-1,1),(0,0),(1,1)$ give scores $-1,0,1$ for $q=(1,0)$. Here $F$ is invertible, so~\eqref{eq:duality} gives zero error while the right side of~\eqref{eq:median} is positive.
+
+For even $d$ assign $+\MV$ to half the axis pairs including the first and $-\MV$ to the rest. On the cube $\{\pm\rho/\sqrt d\}^d$ take $v=\MV\operatorname{sign}(k_1 k_2)$. The two laws agree on key moments through order two, the radius, the mixed moment and the value moments. For $d$ a power of two one can also match row counts by replicating the axis points equally. For an axial query the cube has constant $|X|$, so its error is zero. On the axes the error reaches $\MV/2$ at $\theta=\operatorname{arcosh}(d+1)$ (Figure~\ref{fig:support}).
+
+
+\section{The Query Complexity of Local Moments}\label{sec:tree}
+Fix $R>0$, $1\le d\le D$ and $r\in\mathbb N_0$. Put $s=r+1$ and let $\beta=R\norm q_2$ be the score scale.
+
+\begin{definition}[Moment probes]\label{def:model}
+A binary tree fixed by the keys partitions the rows, omitting empty cells. A probe reads one row or one node summary
+\begin{equation}
+ |C|,\quad \bk,\quad \rho_C=\max_{j\in C}\norm{k_j-\bk}_2,\quad
+ \{\E_C k^\nu:|\nu|\le r+1\},\quad
+ \{\E_C[v k^\nu]:|\nu|\le r\},
+ \label{eq:model}
+\end{equation}
+where $k^\nu=\prod_i k_i^{\nu_i}$ for a multi-index $\nu\in\mathbb N_0^D$.
+Optional entries are $\E_C[vv^\top]$ and the value radius about $\bv$. No other state depends on values.
+The decoder knows $n$, the tree topology, the row ranges of its subtrees, diameter bounds and class parameters. It probes adaptively and returns $(\Oh,\eta)$ with $\norm{O-\Oh}_2\le\eta\le\varepsilon$ on every input. Preprocessing, storage and exact real arithmetic are free. Table~\ref{tab:access} lists the query costs.
+\end{definition}
+
+A uniformly accurate decoder can report $\eta=\varepsilon$. Algorithm~\ref{alg:level} can certify a smaller error. The arrays in~\eqref{eq:model} contain $\binom{D+r+1}{r+1}+d_v\binom{D+r}{r}$ scalars.
+
+\begin{table}[!htb]
+\centering
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllcc@{}}\toprule
+Result & Keys & Additional public information & Row & Node\\\midrule
+Theorems~\ref{thm:probes}, \ref{thm:random} & Probed & None & 1 & 1\\
+Section~\ref{sec:product} & Public & First-order summaries on the truncated tree & 1 & 0\\
+Theorems~\ref{thm:price}, \ref{thm:selection} & Public & None & 1 & $\lambda$\\
+Proposition~\ref{prop:advice} & Public & Grouping chosen using values & 1 & 1\\\bottomrule
+\end{tabular*}
+\caption{Prices per probe. The lower bounds in Theorems~\ref{thm:probes} and~\ref{thm:random} grant all keys. Theorem~\ref{thm:price} covers deterministic and fixed-confidence recovery. Theorem~\ref{thm:selection} fixes $\lambda=D+1$ and the purchase precedes all value observations.}\label{tab:access}
+\end{table}
+
+A tree is \emph{regular} if its leaves share depth $J$ and each depth-$\ell$ cell has key diameter at most $h_\ell=c_0R\,2^{-\ell/d}$. Bisecting $[-R,R]^d$ at midpoints in cyclic order $1,\ldots,d$ gives side lengths at most $2R\,2^{-\lfloor\ell/d\rfloor}$, so $c_0=4\sqrt d$ suffices. A Lipschitz map multiplies the diameter bound by its Lipschitz constant.
+
+Fix the public information and let $\mathcal X$ contain all compatible pairs $(K,V)$. If keys are public, $K$ is fixed. Otherwise the same strategy must work for every key array consistent with the topology and bounds. For $\mathcal Q_\beta=\{q:R\norm q_2=\beta\}$, write
+\[
+ W_r^*(n,\varepsilon)=
+ \min\left\{w\in\mathbb N_0:
+ \ \forall q\in\mathcal Q_\beta\ \exists\mathcal A_q\ \forall (K,V)\in\mathcal X,\quad
+ N(\mathcal A_q,K,V)\le w\right\}.
+\]
+Here $N$ counts probes by a deterministic strategy, with $N=\infty$ if its certificate fails.
+
+\begin{theorem}[Optimal probe exponents]\label{thm:probes}
+Fix $r,d,D,d_v$, positive $R,\beta,\MV$, and $\norm{v_j}_2\le\MV$.
+Let $p=r+1$ for bounded values, or $p=r+2$ under the additional condition
+$\norm{v_i-v_j}_2\le L\norm{k_i-k_j}_2$ for fixed $L>0$.
+\begin{enumerate}
+\item On every regular tree with fixed $c_0$ and bounded leaf size, a deterministic decoder uses
+$O(\min\{n,\varepsilon^{-d/p}\})$ probes for $0<\varepsilon\le1$.
+\item Let $g$ be a power of two, $n=g^d$, and use the cyclic tree down to singletons on the midpoint lattice (zero-padded if $D>d$)
+\begin{equation}
+ \mathcal G_g=\{-R+(2i+1)R/g:0\le i<g\}^d.
+ \label{eq:grid}
+\end{equation}
+For this fixed tree and order $r$, the deterministic worst-case cost for all sufficiently small $\varepsilon>0$ is
+\[
+ \boxed{\displaystyle W_r^*(n,\varepsilon)=
+ \Theta\!\left(\min\{n,\varepsilon^{-d/p}\}\right).}
+\]
+The lower bound holds even if every key is revealed for free.
+\end{enumerate}
+The constants and the small-error threshold are independent of $n$ and $\varepsilon$.
+\end{theorem}
+
+\subsection{Upper Bound}
+At depth $\ell$ let $\theta=\norm q_2 h_\ell$. Every key lies within $h_\ell$ of the cell mean. Taylor's theorem then gives
+\[
+ P_j(x)=\sum_{i=0}^j x^i/i!,\qquad
+ |e^X-P_j(X)|\le b_j,\qquad b_j=\frac{e^\theta\theta^{j+1}}{(j+1)!}.
+\]
+Since $X$ is affine in $k$, $P_j(X)$ is a linear combination of key monomials of degree at most $j$. The summary~\eqref{eq:model} thus supplies
+\begin{equation}
+ \begin{aligned}
+ t_C&=\E_C P_{r+1}(X), &
+ T_C&=\E_C[P_r(X)(v-\bv)],\\
+ z_C^-&=\max\{1,t_C-b_{r+1}\}, &
+ z_C^+&=t_C+b_{r+1}.
+ \end{aligned}
+ \label{eq:polynomial}
+\end{equation}
+Jensen's inequality gives $z_C\ge1$. The extra degree in the key moments controls the mass interval even when the values vary very little. For $r\ge1$ we may also intersect the interval with the bounds from Lemma~\ref{lem:bracket}.
+
+\begin{algorithm}[!htbp]
+\caption{One certified level for a query}\label{alg:level}
+\small
+\begin{algorithmic}[1]
+\Require $n$-row tree, diameter bounds $h_0,\ldots,h_J$, query $q$, tolerance $\varepsilon$, value bound $\MV$, optional $L$
+\State Choose the least depth $\ell\le J$ with $4\MV b_{r+1}+R_\ell b_r\le\varepsilon$ by~\eqref{eq:level}.
+\State If no such depth exists or $2^\ell\ge n$, read all rows and return $(O,0)$.
+\State $U\gets0$, $N\gets0$, $E\gets0$
+\For{nonempty cells $C$ at depth $\ell$}
+ \State Probe $C$ and compute $A_C,z_C^-,z_C^+,T_C$ by~\eqref{eq:polynomial} and the centre score.
+ \State $U\gets U+A_Cz_C^+$,\quad $N\gets N+A_C(z_C^+\bv+T_C)$
+ \State $E\gets E+A_C\bigl(2\MV(z_C^+-z_C^-)+R_\ell b_r\bigr)$
+\EndFor
+\State \Return $(N/U,E/U)$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{proof} (Theorem~\ref{thm:probes}, part~i)
+Use $R_\ell=2\MV$ for bounded values and $R_\ell=\min\{2\MV,Lh_\ell\}$ for Lipschitz values.
+Since $U\ge A$ and $z_C^+-z_C^-\le 2b_{r+1}$, Theorem~\ref{thm:certificate} gives
+\begin{equation}
+ \eta\le4\MV b_{r+1}+R_\ell b_r
+ =O(2^{-p\ell/d}).
+ \label{eq:level}
+\end{equation}
+Here $\theta=c_0\beta 2^{-\ell/d}$. The mass term is of order $h_\ell^{r+2}$. The numerator term is of order $h_\ell^{r+1}$ for bounded values and gains one power of $h_\ell$ under the Lipschitz condition.
+
+Let $B2^{-p\ell/d}$ bound the right side of~\eqref{eq:level} for all $\ell\ge0$, with $B\ge1$. Depth $\lceil(d/p)\log_2(B/\varepsilon)\rceil$ would suffice, so the first sufficient level on an unbounded tree satisfies $2^\ell\le 2(B/\varepsilon)^{d/p}$. If $\ell>J$, the leaf size bound $b$ gives $n\le b2^J<b2^\ell$. Otherwise Algorithm~\ref{alg:level} pays at most $\min\{n,2^\ell\}$.
+\end{proof}
+
+\subsection{Lower Bound Against Adaptive Probes}
+\begin{proof} (Theorem~\ref{thm:probes}, part~ii)
+We adapt the disjoint-support argument from numerical integration~\citep{novak} to probes at arbitrary depths. The construction hides one sign per cube from the whole tree above it.
+
+Choose level $dt$ with cube half-side $h=R2^{-t}$ and $m=g2^{-t}\ge2^s$ points per axis. Take $q=(\beta/R)e_1$, $u=\beta2^{-t}\le1$. Set $Y=(k-\bk)/h$ and write the first $s$ digits of $(Y_1+1)/2$ as signs,
+\begin{equation}
+ Y_1=\sum_{j=1}^s 2^{-j}Z_j+2^{-s}Y',\qquad F=\prod_{j=1}^s Z_j .
+ \label{eq:signs}
+\end{equation}
+\begin{samepage}
+Up to a global sign, $F$ is the Prouhet--Thue--Morse equal-power-sum construction~\citep[Thm.~6]{prouhet}. The $Z_j$ are independent fair signs. The independent remainder $Y'$ is uniform on the $m/2^s$ midpoints of $[-1,1]$. The other coordinates are independent of all these variables.\par
+\end{samepage}
+
+\mfig{fig5_tree}{Hidden signs and the resolution threshold.
+(a) For $r=1$, the product of the first two signs in one coordinate (dashed) and its continuous window (solid) annihilate affine functions.
+(b) Using one sign on each of two axes gives four-row groups. Rings mark one such quartet.
+(c) Bounds~\eqref{eq:sandwich} on the worst zero-read error for $a=4$. Both are quadratic at small $u$.}{fig:tree}
+
+\begin{samepage}
+Give each cube an independent sign $\omega_C\in\{-1,1\}$. Use scalar values along a fixed output direction. In the bounded case take $v=\omega_C\MV F$.
+Each monomial in $k$ of total degree $<s$ expands into terms each missing a sign. Multiplication by $F$ gives each term zero mean, so all mixed moments through degree $r$ vanish.
+Under the tilt $e^{uY_1}$ the digits remain independent with means $\tanh(u/2^j)$. Since $\tanh x\ge x/2$ on $[0,1]$, the conditional output is $\omega_C H_t$ with
+\begin{equation}
+ H_t=\MV\prod_{j=1}^s\tanh(u/2^j)\ \ge\ c_s\MV u^s,\qquad c_s>0.
+ \label{eq:signal}
+\end{equation}
+\end{samepage}
+
+For Lipschitz values multiply by a window independent of the digits, setting
+\[
+ v=\omega_C a_t F\,\cos(\pi Y'/2)\prod_{i=2}^d\cos(\pi Y_i/2),
+ \qquad a_t=\min\left\{\MV,\frac{2Lh}{\pi\sqrt{4^s+d-1}}\right\}.
+\]
+Inside each strip the digits, and hence $F$, are constant. Differentiating the window within a strip gives $\partial Y'/\partial k_1=2^s/h$ and $\partial Y_i/\partial k_i=1/h$ for $i\ge2$. Since the trigonometric factors have magnitude at most one,
+\[
+ \norm{\nabla_k v}_2^2
+ \le a_t^2\frac{\pi^2}{4h^2}(4^s+d-1)\le L^2 .
+\]
+\begin{samepage}
+At a strip face $Y'=\pm1$ on either side. At every other cube face some $Y_i=\pm1$. The two pieces therefore extend to the same value, zero, regardless of the signs. Cut the segment from $k$ to $k'$ at every crossed face. On each piece the change in value is at most $L$ times its length, and the lengths sum to $\norm{k-k'}_2$. A segment contained in a face has zero change. This proves the global condition.\par
+\end{samepage}
+The window depends only on $Y'$ and the other coordinates, so the mixed moments still vanish. On any $m'$-point midpoint grid in $[-1,1]$, summing a geometric progression and taking real parts gives
+\[
+ \frac1{m'}\sum_{j=0}^{m'-1}\cos\!\left(\frac\pi2\left(\frac{2j+1}{m'}-1\right)\right)
+  =\frac{1}{m'\sin(\pi/(2m'))}\ge\frac2\pi .
+\]
+Tilting the remainder by $e^{u2^{-s}Y'}$ reduces this lower bound by at most a factor $e^2$. Thus $H_t\ge c_{s,d} a_t u^s$. In both cases
+\begin{equation}
+ H_t\ge c\,2^{-pt}
+ \label{eq:height}
+\end{equation}
+for $t\ge t_0$ with $c>0$ and $t_0$ independent of $g$, since $a_t$ is proportional to $2^{-t}$ for large $t$.
+
+All mixed moments at the chosen level and above vanish. Since the value means vanish, the value second moments and radii are also independent of every $\omega_C$.
+Run a deterministic algorithm on the all-positive parameters. Mark a cube if it reads any of its rows or probes a strict descendant. Each probe marks at most one cube. Negate the parameters of all unmarked cubes. Every answer stays unchanged, so induction on the adaptive choices gives the same transcript and output.
+
+\mfig[!htb]{fig6_transcript}{An indistinguishable pair for $d=r=1$, $g=16$, $t=2$ and $\beta=2$.
+(a) Probe 1 aggregates two whole cells. Probes 2 and 3 enter $C_1$ and $C_3$, respectively.
+(b) Each cell starts with the pattern $(+,-,-,+)$. Reversing it on $C_2,C_4$ changes none of the replies.
+(c) Those two cells carry $73.1\%$ of the attention mass.}{fig:transcript}
+
+The outputs differ by $2H_t\sum_{C\ \mathrm{unmarked}}\pi_C$ for cube masses $\pi_C=A_Cz_C/Z$. If $H_t\ge2\varepsilon$ the algorithm must mark at least half the mass. On $g$ midpoints of $[-1,1]$ tilted by $x>0$, the largest weight is $(1-e^{-2x/g})/(1-e^{-2x})\le1/(g\psi(x))$ by a geometric sum, where $\psi(x)=(1-e^{-2x})/(2x)$. Only one axis is tilted, so $\pi_C\le2^{-dt}/\psi(\beta)$, forcing at least $\psi(\beta)2^{dt}/2$ probes.
+
+For instance, in Figure~\ref{fig:transcript} the four masses are proportional to $1,e,e^2,e^3$. The unmarked cells carry mass $e/(1+e)$. These three probes therefore leave worst-case error at least $H_t e/(1+e)$.
+
+\begin{samepage}
+Finally take
+\[
+ t=\min\left\{\log_2 g-s,\,
+          \left\lfloor p^{-1}\log_2\frac{c}{2\varepsilon}\right\rfloor\right\}.
+\]
+For $t\ge t_0$ the first term gives $m\ge2^s$ and the second ensures $H_t\ge2\varepsilon$. The floor loses at most a factor of two in $2^t$, so
+\[
+ 2^{dt}\ge\min\left\{2^{-sd}n,\ 2^{-d}\left(\frac{c}{2\varepsilon}\right)^{d/p}\right\}.
+\]
+\end{samepage}
+For small $\varepsilon$, $t<t_0$ implies bounded $n$. Distinguishing the constant assignments $\pm\MV$ takes at least one probe.
+\end{proof}
+
+\lead{Why fix the order?}
+Theorem~\ref{thm:probes} fixes $r$ as $\varepsilon$ decreases. For a fixed root bound $\theta=c_0\beta>0$, Stirling's formula gives $\log b_r=-r\log r+O(r)$. Thus for $T=\log(1/\varepsilon)$ large, $r=\lceil4T/\log T\rceil$ makes one root probe sufficient by~\eqref{eq:level}. At fixed $D,d_v$ the arrays in~\eqref{eq:model} then hold $O((T/\log T)^D)$ scalars. See also~\citep[Sec.~2.1]{chen}.
+
+\section{When Can All Raw Values Be Skipped?}\label{sec:product}
+Let $a\ge2$ divide $g$. Stop the tree of Theorem~\ref{thm:probes}(ii) at cubes with $a$ points per axis. Reveal the keys and the order-one summaries of every node in this truncated tree. Charge only raw value reads. Put $b=a^d$ and $u=\beta a/g=\beta(b/n)^{1/d}$. Let $\mathcal R_0$ be the minimax error with no raw reads over bounded values and queries of scale $\beta$.
+
+\begin{samepage}
+How much does a tight score bound buy? In the active $d$ coordinates each leaf spans a cube of half-side $R(a-1)/g$. By Section~\ref{sec:cube}, the smallest uniform score radius from a single ellipsoid is
+\[
+ \theta_{\rm cube}=\sqrt{d}\,\beta(a-1)/g=\sqrt{d}\,(1-1/a)u .
+\]
+\end{samepage}
+Zero padding leaves this bound unchanged since orthogonal projection cannot increase the query norm. We can substitute it directly for $\theta$ in~\eqref{eq:polynomial}--\eqref{eq:level} at a cubic level. For bounded values and $r=1$, the leading term in~\eqref{eq:level} is then $\MV\theta_{\rm cube}^2$. Even this optimal enclosure incurs a factor of $d$ in the leading term.
+
+The variance removes that factor. For $q$ in the active subspace, equal spacing gives
+\[
+ \sigma_C^2=\frac{(1-a^{-2})u^2}{3},\qquad
+ \frac{\theta_{\rm cube}^2}{\sigma_C^2}=\frac{3d(a-1)}{a+1}.
+\]
+For general $q$ use the projected scale in the variance. By Lemma~\ref{lem:bracket}, taking $z_C^+=\exp B(\theta_{\rm cube})$ in~\eqref{eq:one} gives $1-e^{-B(\theta_{\rm cube})}=\sigma_C^2/2+O(\theta_{\rm cube}^3)$.
+
+\begin{corollary}[First-order resolution]\label{cor:product}
+For $d\ge2$,
+\begin{equation}
+ \tanh^2\!\left(\frac{u}{2\sqrt2}\right)
+ \ \le\ \frac{\mathcal R_0}{\MV}
+ \ \le\ 1-\exp\left(-\frac{(1-a^{-2})u^2}{6}\right).
+ \label{eq:sandwich}
+\end{equation}
+For $a=2$ both sides have leading term $u^2/8$. If the left side is at least $2\varepsilon/\MV$, every deterministic adaptive decoder needs at least $n\psi(\beta/\sqrt2)^2/8$ value reads in the worst case.
+\end{corollary}
+
+The upper bound uses the product estimate~\eqref{eq:product} and positivity argument of \citet[p.~22, Eq.~(31a)]{preliminary}. We add the mixed-moment converse, the adaptive read bound and the median refinement in Section~\ref{sec:slice}.
+
+\begin{proof}
+The centred scores have the same law in each leaf. Write $\delta=R/g$. The local key offsets are independent coordinates uniform on $\delta(2j+1-a)$ for $j=0,\ldots,a-1$. For $x\ne0$, a geometric sum gives
+\[
+ \frac1a\sum_{j=0}^{a-1} e^{(2j+1-a)x}
+ =\frac{e^{-(a-1)x}(e^{2ax}-1)}{a(e^{2x}-1)}
+ =\frac{\sinh(ax)}{a\sinh x}.
+\]
+Taking the logarithm of the product yields
+\begin{equation}
+ \kappa_C=\sum_{i=1}^d f_a(\delta q_i),\qquad
+ f_a(x)=\log\frac{\sinh(ax)}{a\sinh x}\le\frac{(a^2-1)x^2}{6},\qquad f_a(0)=0 .
+ \label{eq:product}
+\end{equation}
+Indeed $H(y)=y^2/6-\log(\sinh y/y)$ is increasing for $y>0$.
+The numerator $3y\sinh y\,H'(y)=(3+y^2)\sinh y-3y\cosh y$ starts at zero and has derivative $y(y\cosh y-\sinh y)\ge0$. Compare $H(a|x|)$ and $H(|x|)$.
+Consequently $\kappa_C\le(1-a^{-2})u^2/6$, since $\sum_{i=1}^d q_i^2\le\beta^2/R^2$. With the known masses $U=Z=Ae^{\kappa_C}$, so~\eqref{eq:one} gives the upper bound.
+
+For the lower bound take $q=\beta(e_1+e_2)/(R\sqrt2)$ and use the leading sign $Z_i$ of each of the first two local coordinates. Fix all other digits. This partitions each leaf into quartets (Figure~\ref{fig:tree}b).
+
+Assign $v=\MV Z_1Z_2$ within each quartet. Its value mean and mixed moment vanish, and its conditional output is $H=\MV\tanh^2(u/(2\sqrt2))$ by independent tilting.
+Flipping any union of quartets preserves all summaries. A global flip proves the lower bound. Flipping the untouched quartets after an adaptive run forces the touched ones to carry mass at least $1-\varepsilon/H$. The two tilted axes give quartet mass at most $4/(n\psi(\beta/\sqrt2)^2)$, proving the read bound.
+\end{proof}
+
+\lead{Finite grids.}
+For $d\ge2$ and $0<\varepsilon<\MV$, solving~\eqref{eq:sandwich} and using $1-e^{-x}\le x$ gives two tests for zero raw reads.
+\[
+ \frac ga\ge\frac{\beta}{2\sqrt2\,\operatorname{artanh}\sqrt{\varepsilon/\MV}}
+ \quad\text{(necessary)},\qquad
+ \frac ga\ge\beta\sqrt{\frac{\MV}{6\varepsilon}}
+ \quad\text{(sufficient)}.
+\]
+For small $\varepsilon/\MV$ the least feasible dyadic $g/a$ scales as $\beta\sqrt{\MV/\varepsilon}$ when it exists. Cubic leaves with $a\ge2$ have $g/a\le g/2$, hence worst-case error at least $\MV\tanh^2(\beta/(\sqrt2\,g))$. At the penultimate level each cell has two known keys $c\pm h$, so $v_\pm=\bv\pm\mix h/\norm h_2^2$ gives exact recovery.
+
+\subsection{A One-Leaf Test for Zero Raw Reads}
+Zero raw reads suffice if and only if~\eqref{eq:median} on one leaf is at most $\varepsilon$ for \emph{every} admissible query. To see this, fix $q$. The leaves are translates, so $p_{Cj}=\pi_C p_j^{\rm loc}$ with the same conditional weights in each leaf. Scale the local affine fit by $\pi_C$ and repeat the local dual witness in every leaf. The two global objectives are equal since $\sum_C\pi_C=1$. The vanishing mixed moments sum to zero on ancestors. Global sign reversal preserves all even statistics, including the optional second moments and radii.
+
+This reduces the spatial calculation to one leaf, but the query direction still matters. Consider the quartet witness for the diagonal query.
+
+At $a=4$, $|Y_1+Y_2|$ is at least $1/2$ for equal signs and at most $1/2$ otherwise. Thus $Z_1Z_2$ matches the diagonal residual sign away from ties and is optimal. At $a=8$, $(1/8,1/8)$ gives $1/4$ and $(-7/8,1/8)$ gives $3/4$. No threshold separates the signs, so the bound is strict (Table~\ref{tab:check}). The diagonal need not maximize risk. At $d=2,a=4,u=1$, \eqref{eq:median} gives $0.119496\,\MV$ along $(4/5,3/5)$ versus $0.115276\,\MV$ on the diagonal.
+
+\subsection{A Uniform Bound from the Median}\label{sec:slice}
+
+Using $1$ in place of a median of $\cosh X$ in~\eqref{eq:median} recovers the upper bound in~\eqref{eq:sandwich}. Fitting a median gives, for even $a\ge2$,
+\begin{equation}
+ \frac{\mathcal R_0}{\MV}\le 1-e^{-\gamma_{a,d}u^2},\qquad
+ \gamma_{a,d}=\frac18+\frac{d-1}{24d}\left(1-\frac4{a^2}\right).
+ \label{eq:slice}
+\end{equation}
+This reduces the coefficient in the exponent by $(1-4/a^2)/(24d)$.
+
+\begin{proof}
+Write $a=2m$, $h_i=R|q_i|/g$ for $1\le i\le d$ and $h=h_j=\max_i h_i$. Along axis $j$ the scores have step $2h$. For a centred run of length $k$, put
+\[
+ S_k(h)=\sum_{i=0}^{k-1}\cosh((2i+1-k)h)=\frac{\sinh(kh)}{\sinh h},
+ \qquad S_k(0)=k .
+\]
+The formula follows from~\eqref{eq:product}. Set $\lambda=\cosh(mh)$. The increments satisfy
+\[
+ S_{k+1}(h)-S_k(h)=\frac{\cosh((k+1/2)h)}{\cosh(h/2)}
+ \in [\cosh(kh),\cosh((k+1)h)] .
+\]
+Summing on either side of $m$ gives $S_k(h)\ge S_m(h)+(k-m)\lambda$.
+
+On each line parallel to axis $j$, the $k$ entries with $\cosh X<\lambda$ are consecutive. Shifting a centred run by $b$ multiplies its sum by $\cosh b\ge1$. Hence, with $z_+=\max\{z,0\}$,
+\[
+ \sum_{\rm line}(\lambda-\cosh X)_+\le k\lambda-S_k(h)\le m\lambda-S_m(h).
+\]
+Using $|y-\lambda|=y-\lambda+2(\lambda-y)_+$ and $a=2m$ gives
+\[
+ \sum_{\rm line}|\cosh X-\lambda|\le\sum_{\rm line}\cosh X-2S_m(h).
+\]
+The median incurs at most this loss. Average over the lines, divide by $\E_C\cosh X$ and use $S_a(h)=2\cosh(mh)S_m(h)$. By~\eqref{eq:median} the normalized risk is at most
+\[
+ 1-\frac{2S_m(h)}{a\,\E_C\cosh X}
+ =1-\frac{1}{\cosh(mh)\prod_{i\ne j} (S_a(h_i)/a)} .
+\]
+By~\eqref{eq:product} and $\log\cosh x\le x^2/2$ (the case $a=2$), the log of the last denominator is at most
+\[
+ \frac{a^2h^2}{8}+\frac{a^2-1}{6}\sum_{i\ne j}h_i^2
+ =\frac{a^2-1}{6}\sum_{i=1}^d h_i^2-\frac{a^2-4}{24}h^2
+ \le\gamma_{a,d}u^2 .
+\]
+The last step uses $dh^2\ge\sum_{i=1}^d h_i^2$ and $a^2\sum_{i=1}^d h_i^2\le u^2$.
+\end{proof}
+
+\begin{table}[!tbp]
+\centering\small
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+$u$ & $a=4$ & $a=8$ & $a=16$ & $1-e^{-u^2/6}$ & $1-e^{-7u^2/48}$\\\midrule
+0.25 & 0.007772 & 0.008559 & 0.008687 & 0.010363 & 0.009073\\
+0.50 & 0.030610 & 0.033679 & 0.034180 & 0.040811 & 0.035802\\
+1.00 & 0.115276 & 0.126396 & 0.128202 & 0.153518 & 0.135698\\
+2.00 & 0.370710 & 0.401431 & 0.406326 & 0.486583 & 0.441965\\
+4.00 & 0.789229 & 0.826070 & 0.831525 & 0.930517 & 0.903028\\\bottomrule
+\end{tabular}
+\caption{Exact error divided by $M_V$ for the diagonal query on planar $a\times a$ leaves. Both linear programs in~\eqref{eq:duality} reproduce the three middle columns from~\eqref{eq:median} to the digits shown.
+The last two columns bound every planar direction for all $a$ using~\eqref{eq:sandwich} and~\eqref{eq:slice}.}\label{tab:check}
+\end{table}
+
+\subsection{The Worst Direction on a Square}
+
+The directional variation in Figure~\ref{fig:resolution}(a) persists at arbitrarily small score scales. The leading term has a change of slope where two projected magnitudes exchange order. Its maximum exceeds both the axial and diagonal coefficients by $(\sqrt{10}-3)/4\approx4.06\%$ in relative terms. The limiting angle is about $35.78^\circ$, although the finite-scale peak can shift.
+
+\begin{samepage}
+\begin{proposition}[Sharp planar coefficient]\label{prop:planar}
+Let $d=D=2$ and $a=4$. By reflection and permutation write the unit query direction as $(x,y)$ with $x\ge y\ge0$. Let $\mathcal R_{x,y}$ be the minimax error at that query with no raw reads. Then
+\begin{align*}
+ \mathcal R_{x,y}/\MV &= u^2 C(x,y)+O(u^4),&
+ C(x,y)&=\max\left\{\frac{x^2}{8},\frac{x^2+3xy}{16}\right\},\\
+ \mathcal R_0/\MV &= u^2 C_*+O(u^4),&
+ C_*&=\frac{1+\sqrt{10}}{32}.
+\end{align*}
+The leading coefficient is largest at slope $y/x=(\sqrt{10}-1)/3$. For $0<u\le1$ both remainders are bounded in magnitude by $C_*(\cosh 2-1)u^4$.
+\end{proposition}
+\end{samepage}
+
+\begin{proof}
+After pairing antipodes, the centred scores have representatives $uz/4$ with $z$ in the multiset
+\[
+ \{x\pm y,\ x\pm3y,\ 3x\pm y,\ 3x\pm3y\}.
+\]
+A median of $|X|$ is $m=ux/2$. Indeed, $x\pm y$ and $x-3y$ have magnitude at most $2x$, while $3x\pm y$ and $3x+3y$ have magnitude at least $2x$. The remaining two numbers, $x+3y$ and $3x-3y$, straddle $2x$ and exchange order at $3y=x$.
+To sum the absolute deviations of $z^2$ from $4x^2$, subtract the four smaller squares from the four larger ones. The four copies of the threshold on each side cancel. For $3y\le x$ the difference is
+\[
+ \sum_{j\in\{1,3\}}\sum_{\sigma=\pm1}
+ \big[(3x+\sigma j y)^2-(x+\sigma j y)^2\big]=32x^2 .
+\]
+For $3y>x$, exchanging $x+3y$ with $3x-3y$ increases the difference by twice the difference of their squares. Thus, writing $s_+=\max\{s,0\}$,
+\begin{align*}
+ \frac12\E|X^2-m^2|
+ &=\frac{u^2}{256}\sum_z |z^2-4x^2|\\
+ &=u^2\left(\frac{x^2}{8}+
+    \frac{\big((x+3y)^2-(3x-3y)^2\big)_+}{128}\right)=u^2 C(x,y).
+\end{align*}
+
+Put $H=\cosh(2u)$. Since $|X|,m\le2u$,
+\[
+ |X^2-m^2|\le 2|\cosh X-\cosh m|\le H|X^2-m^2|.
+\]
+Indeed, set $z_\pm=(X\pm m)/2$. Then $\cosh X-\cosh m=2\sinh z_+\sinh z_-$. Apply $|z|\le|\sinh z|\le|z|\cosh z$ to both factors and use $\cosh z_+\cosh z_-=(\cosh X+\cosh m)/2$. Since $1\le\E\cosh X\le H$, formula~\eqref{eq:median} bounds $\mathcal R_{x,y}/\MV$ between $u^2 C(x,y)/H$ and $Hu^2 C(x,y)$.
+
+Finally, with $\tau=(\sqrt{10}-1)/3$,
+\[
+ C_* (x^2+y^2)-\frac{x^2+3xy}{16}=C_*(y-\tau x)^2 .
+\]
+Since $1/8<C_*$ and $0<\tau<1$, the maximum is $C_*$. The same two bounds hold for $\mathcal R_0/\MV$ with $C_*$. For $0<u\le1$ the power series gives $1-1/H\le H-1\le(\cosh 2-1)u^2$. Multiplication by $C_*u^2$ proves the stated remainder bound.
+\end{proof}
+
+\mfig[!htbp]{fig7_resolution}{Two ways to read the bounds. (a) Scaled error on a $4\times4$ leaf at $u=1$ (solid) and in the limit $u\to0$ (dashed). The circles mark the limiting peak, the direction $(4/5,3/5)$ and the diagonal.
+(b) For $d=2$ and $g=256$, \eqref{eq:sandwich} certifies zero raw reads ($+$) or rules them out ($-$) except at four points. The median bound~\eqref{eq:slice} certifies all four ($M$). Outlines mark examples in Section~\ref{sec:discussion}.}{fig:resolution}
+
+\section{What Randomization Saves}\label{sec:random}
+
+Let $W_{r,\delta}^*$ denote the minimum uniform probe budget on the grid of Theorem~\ref{thm:probes}(ii). Every seed must respect the budget. For each query and input separately, the output must satisfy $\norm{\Oh-O}_2\le\varepsilon$ with probability at least $1-\delta$.
+
+If one can draw directly from $p$, the average of $m$ sampled values has mean squared error $(\sum_j p_j\norm{v_j}_2^2-\norm O_2^2)/m\le\MV^2/m$. This gives a dimension-free $O_\delta(\varepsilon^{-2})$ value-read bound. Forming all $n$ scores by dense dot products takes $\Theta(nD)$ arithmetic operations. We instead build a distribution on the probed cells and draw uniformly within a cell.
+
+\begin{theorem}[Fixed-confidence complexity]\label{thm:random}
+For fixed $0<\delta<1/2$ and the parameters of Theorem~\ref{thm:probes}(ii), the optimal randomized cost for all sufficiently small $\varepsilon>0$ is
+\begin{equation}
+ \boxed{W_{r,\delta}^*(n,\varepsilon)
+ =\Theta_\delta\!\left(\min\left\{n,\varepsilon^{-2d/(2p+d)}\right\}\right).}
+ \label{eq:random}
+\end{equation}
+Here $p=r+1$ for bounded values and $p=r+2$ for Lipschitz values. The lower bound allows adaptive probes and public keys. The upper bound works on every regular tree of Theorem~\ref{thm:probes}(i) using only the probed keys and summaries.
+\end{theorem}
+
+The gain of $m^{-1/2}$ parallels Bakhvalov's rate for randomized integration~\citep[Thm.~3 and Remark~3]{novak}. The extra key degree in~\eqref{eq:model} preserves this gain when the normalizer is unknown.
+
+\subsection{Estimating Both Residuals}
+
+\begin{proof} (Upper bound)
+At depth $\ell=dt$, probe all nonempty cells, at most $N=2^{dt}$ in number. Use the moments in~\eqref{eq:polynomial} to form
+\[
+ \alpha_C=A_C/A,\qquad
+ z_0=\sum_C\alpha_C t_C,\qquad
+ u_0=\sum_C\alpha_C(t_C\bv+T_C).
+\]
+Draw a cell with probability $\alpha_C$, then a uniform row $j$ in it. Write $X=\ip q{k_j-\bk}$ and $\Delta_i(x)=e^x-P_i(x)$. From this one row compute
+\begin{equation}
+ \Delta=\Delta_{r+1}(X),\qquad
+ Y=\Delta_r(X)(v_j-\bv)+\Delta\bv .
+ \label{eq:residual}
+\end{equation}
+Conditioning on $C$ gives $t_C+\E_C\Delta=z_C$ and
+$t_C\bv+T_C+\E_C Y=\E_C[e^X v]$. Thus $z_0+\E\Delta=z:=Z/A\ge1$ and $u_0+\E Y=zO$.
+
+For $m$ independent draws with replacement, denote the two sample means by $\bar\Delta,\bar Y$. Return
+\[
+ \Oh=\frac{u_0+\bar Y}{\max\{1,z_0+\bar\Delta\}}.
+\]
+Clipping cannot increase the distance to $z$. Subtracting $O$ and using $\norm O_2\le\MV$ therefore gives
+\[
+ \norm{\Oh-O}_2\le\norm{\bar Y-\E Y}_2+\MV\abs{\bar\Delta-\E\Delta}.
+\]
+The two terms may be dependent. Squaring and applying the sample-mean variance identity to each term gives
+\begin{equation}
+ \E\norm{\Oh-O}_2^2
+ \le\frac{2}{m}\left(\E\norm{Y-\E Y}_2^2+\MV^2\operatorname{Var}\Delta\right)
+ \le\frac{2}{m}\left[(b_rR_\ell+\MV b_{r+1})^2+\MV^2b_{r+1}^2\right].
+ \label{eq:joint}
+\end{equation}
+In particular the mass error has order $h_\ell^{r+2}$ even for a cell with nonzero mean value.
+
+Set $m=N$. By~\eqref{eq:level} the right side is at most $K^2 2^{-(2p+d)t}$ for a fixed $K$. Take the least $t\ge0$ making this at most $\delta\varepsilon^2$ and apply Markov's inequality. If $2N\ge n$ or $dt>J$, scan the rows. In the latter case $n\le b2^J<bN$ for leaf size bound $b$. In all cases the cost has the asserted order.
+\end{proof}
+
+\lead{Work per query.}
+Store rows in leaf order, so a uniform draw in a cell needs only its starting index and count. An alias table for $\alpha$ takes $O(N)$ work and supports constant-time draws~\citep{vose}. Charge one operation per real arithmetic operation, exponential, uniform real draw, integer indexing and random access. For $S$ scalars in the two arrays, the total work off the scan branch is
+$O(N(r+1)S+m(D+d_v+r))$.
+Indeed the coefficient of $k^\nu$ in $P_i(\ip qk-\mu)$ is $q^\nu P_{i-|\nu|}(-\mu)/\nu!$ for $|\nu|\le i$, where $\mu=\ip q{\bk}$. Each multi-index has at most $i$ nonzero entries. For fixed dimensions and degree this costs $O(N+m)$ operations per query after preprocessing. Neither $p_j$ nor $Z$ enters the decoder.
+
+Figure~\ref{fig:sampling}(b) compares estimators at equal probe counts. For the linear example, a different decoder can certify the answer with one root probe. At $r=1$ the optional value second moment lets us compute
+\[
+ \E_{\rm root}(v-k_1)^2
+ =\E_{\rm root}v^2-2\E_{\rm root}[vk_1]+\E_{\rm root}k_1^2 .
+\]
+A zero result forces $v=k_1$ on every row, so the public keys determine the output exactly. For bounded values the two mandatory arrays alone fall short. Take the root sign pattern $F$ in~\eqref{eq:signs} with $s=2$. Since $|k_1|\le1-1/g$, the alternative $v'=k_1+F/g$ is bounded by one. It preserves both arrays, yet~\eqref{eq:signal} gives an output change of $\tanh(1/2)\tanh(1/4)/g$ at $q=e_1$. The second moment resolves this instance while leaving the minimax risk in~\eqref{eq:duality} unchanged.
+
+\mfig[!htbp]{fig8_sampling}{(a) Exponents before the cost reaches $n$. At $d/p=4$ the deterministic and fixed-confidence exponents are $4$ and $4/3$. (b) Direct r.m.s.\ error and residual r.m.s.\ bounds from the first inequality in~\eqref{eq:joint} on a $256\times256$ grid with $R=1$, $q=e_1$. For first-axis index $i$ starting at zero, the values are $(-1)^i$ or $k_1$. Direct sampling reads $2N$ rows. Residual sampling reads $N=4^t$ summaries and $N$ rows.}{fig:sampling}
+
+\subsection{Why Adaptive Sampling Cannot Do Better}
+
+\begin{proof} (Lower bound)
+First consider tolerance $\xi$ and failure probability less than $3/16$. Use the axial query and the $N=2^{dt}$ cubes from Section~\ref{sec:tree}, with independent fair signs $\omega_C$. Their conditional outputs are $\omega_CH_t e$ for a fixed unit vector $e$. Choose $t$ so that $H_t\ge4\xi\sqrt N$.
+
+Fix the decoder's seed. Grant it the sign of each cube it marks, using the marking rule in Theorem~\ref{thm:probes}. Coarser probes are independent of the signs. Each finer reply depends only on the sign of the marked cube. Conditional on any resulting transcript, the unmarked signs are still independent and fair. In fact, every completion of those signs follows the same path and has the same prior probability. This is where adaptivity enters the argument.
+
+If the budget is less than $\psi(\beta)N/2$, the unmarked set $U$ has mass at least $1/2$. After projection onto $e$, the error conditional on the transcript is
+\[
+ S=b+H_t\sum_{C\in U}\pi_C\omega_C
+\]
+for a fixed offset $b$. Its conditional second moment satisfies
+\[
+ T=\E S^2=b^2+H_t^2\sum_{C\in U}\pi_C^2
+ \ge \frac{H_t^2}{4N}\ge 4\xi^2
+\]
+by Cauchy--Schwarz. With $a_C=H_t\pi_C$, the fourth moment is
+\[
+ \E S^4=b^4+6b^2\sum_{C\in U}a_C^2
+          +3\left(\sum_{C\in U}a_C^2\right)^2-2\sum_{C\in U}a_C^4
+ \le 3T^2 .
+\]
+Splitting the second moment at $|S|=\xi$ gives
+\[
+ T\le \xi^2+\sqrt{\E S^4\,\Pr\{|S|>\xi\}} .
+\]
+Consequently the conditional failure probability is at least $3/16$. Averaging over transcripts and then over the seed gives the same bound on the average failure over the finite sign family. At least one input must therefore fail with probability at least $3/16$.
+
+To cover every fixed $\delta<1/2$, run $k$ independent copies at tolerance $\varepsilon$. For a fixed input the failure count has mean at most $k\delta$ and variance at most $k/4$. The probability that at least half fail is at most $1/(4k(1/2-\delta)^2)$, below $3/16$ for a suitable $k$ depending only on $\delta$. Averaging over the finite sign family, fix a tuple of seeds for which fewer than $3/16$ of the inputs lose this majority. On each transcript return a point within $\varepsilon$ of a strict majority of answers, or zero if none exists. When a strict majority succeeds, the true output qualifies, and the two majorities share an answer. Hence the returned point is within $2\varepsilon$ of the truth. This gives a deterministic strategy with average failure below $3/16$ at twice the tolerance.
+
+Finally take $\xi=2\varepsilon$ and, using~\eqref{eq:height}, choose
+\[
+ t=\min\left\{\log_2g-s,\
+ \left\lfloor \frac{\log_2(c/(8\varepsilon))}{p+d/2}\right\rfloor\right\}.
+\]
+For $t\ge t_0$ this ensures $H_t\ge4\xi\sqrt N$. Since the repeated algorithm costs at most $k$ times the original budget, the latter is at least $\psi(\beta)N/(2k)$. The two choices of depth give the two terms in~\eqref{eq:random}. As before, for small $\varepsilon$ the case $t<t_0$ implies bounded $n$. A zero-probe output distribution cannot put probability greater than $1/2$ in both disjoint $\varepsilon$-balls about $\pm\MV e$.
+\end{proof}
+
+At fixed $r$ the randomized exponent tends to $2$ as $d$ grows. Requiring one seed to work for all values at a given query would restore the deterministic lower bound in Theorem~\ref{thm:probes}.
+
+\section{When Summaries Cost More Than Rows}\label{sec:prices}
+
+On the public grid of Theorem~\ref{thm:probes}(ii), charge one unit for a raw row and $\lambda\ge1$ for a node. A probe buys the entire reply. Optional statistics come with the node and cannot be bought separately. Counting just the mandatory value scalars gives $\lambda=\binom{D+r}{r}$. Charging for both arrays and both parts of a row gives
+\[
+ S=\binom{D+r+1}{r+1}+d_v\binom{D+r}{r},\qquad \lambda=S/(D+d_v).
+\]
+This second tariff charges for the stored key fields even though the grid is known. Both omit metadata. A singleton is available at the row price.
+
+\begin{theorem}[Two prices]\label{thm:price}
+Let $s=r+1$. Put $a=0$ for bounded values and $a=1$ for Lipschitz values. Take $\gamma=0$ for deterministic certification and $\gamma=1/2$ for fixed confidence as in Theorem~\ref{thm:random}. Write $b=a+d\gamma$. For all sufficiently small $\varepsilon>0$, the minimum uniform cost is
+\begin{equation}
+ \boxed{\displaystyle
+ \Theta\!\left(\min\left\{ n,\ \varepsilon^{-d/b},\
+      (\lambda^s\varepsilon^{-d})^{1/(s+b)}\right\}\right),}
+ \label{eq:prices}
+\end{equation}
+omitting the middle term when $b=0$. Constants may depend on $d,r,R,\beta,\MV,L,\delta$, independently of $n,\varepsilon,\lambda,D,d_v$.
+\end{theorem}
+
+At unit price this recovers both probe exponents. For bounded deterministic inputs the price penalty is linear up to a full scan. Smoothness or randomization gives a second resolution at which it pays to use cheaper raw rows (Figure~\ref{fig:prices}).
+
+\subsection{Coarse Moments and Fine Rows}
+\begin{proof} (Upper bound)
+Use $N=2^{dt}$ coarse cubes and $P=2^{du}$ fine cubes, $0\le t\le u\le\log_2 g$. The coarse summaries give the first term of
+\[
+ O=\frac1Z\sum_C A_C\E_C[P_r(X)v]+\sum_j w_jv_j,\qquad
+ w_j=\frac{e^{\ip q{\bk}}}{Z}\big(e^{X_j}-P_r(X_j)\big),\quad j\in C.
+\]
+Since all scores have magnitude at most $\sqrt d\,\beta$, $|w_j|\lesssim N^{-s/d}/n$. The keys determine $Z$ and $\sum_{j\in F}w_j$ on each fine cube $F$. On the product grid these sums factor into one-dimensional geometric sums and power sums after expanding $P_r$.
+
+For $a=1$ read one anchor $v_F$ per fine cube and add $v_F\sum_{j\in F}w_j$ to the estimate. For $a=0$ set $v_F=0$ without a read. Each remaining vector $nw_j(v_j-v_F)$ has norm $O(N^{-s/d}P^{-a/d})$. Omitting their mean gives that deterministic error. Estimating it by $P$ uniform row draws gives another factor $P^{-1/2}$ at fixed confidence. Thus the error is
+\begin{equation}
+ O(N^{-s/d}P^{-b/d})\qquad\text{at cost at most }\lambda N+2P.
+ \label{eq:fine}
+\end{equation}
+With no summaries take $w_j=p_j$ throughout. For $b>0$ this gives the middle term in~\eqref{eq:prices}. A full scan always costs $n$.
+
+Put $P_*=(\lambda^s\varepsilon^{-d})^{1/(s+b)}$. If $P_*<\lambda$, then $b>0$ and the row-only bound is smaller. Otherwise choose $N$ and $P$ by rounding sufficiently large constant multiples of $P_*/\lambda$ and $P_*$ up to powers of $2^d$. This makes~\eqref{eq:fine} at most $\varepsilon$ and costs $O(P_*)$. If a required level is unavailable, the scan costs at most a constant times the proposed budget.
+\end{proof}
+
+\mfig[!htb]{fig9_prices}{(a) One coarse interval, $s=2$. Bottom signs give $F$. Top labels identify two groups with opposite signs. A row reveals one sign, while a finer node can intersect both groups. (b) Base-two log of the minimum in~\eqref{eq:prices} at $n=2^{24}$, $\varepsilon=2^{-6}$. Solid curves are deterministic, dashed curves randomized. Circles mark the switch to a scan or to rows alone.}{fig:prices}
+
+\subsection{A Sign for Each Group of Fine Boxes}
+\begin{proof} (Lower bound)
+Use $t\le u$ with $u+s\le\log_2 g$. In each of the $N$ coarse cubes keep the $s$ leading signs in~\eqref{eq:signs}. Divide each remaining coordinate $(Y',Y_2,\ldots,Y_d)$ into $2^{u-t}$ equal parts. One small box in these coordinates, repeated across the $2^s$ sign patterns, is a group. There are $P$ equal-sized groups in total.
+
+Give group $G$ its own sign $\omega_G$. Use $\MV\omega_G F$ for bounded values. For Lipschitz values use
+\[
+ v=\omega_G F\,a_u\prod_{i=1}^d\cos(\pi x_i/2),
+\]
+where $x_i\in[-1,1]$ are the local coordinates in the small box and $a_u$ is the amplitude from Section~\ref{sec:tree} with $h=R2^{-u}$. The first coordinate has derivative $2^{s+u}/R$ and the others $2^u/R$. The same boundary argument proves the global Lipschitz bound.
+
+Fixing the remaining coordinates still leaves all $2^s$ sign patterns. Hence each group annihilates all mixed moments through degree $r$ on every containing node. The optional fields on coarse cubes and their ancestors are unchanged. Under the axial query the conditional output on $G$ is $\omega_G H e$ with a common
+\[
+ H\gtrsim N^{-s/d}P^{-a/d}.
+\]
+Indeed the leading signs contribute the product in~\eqref{eq:signal}, with $\tanh x/x$ bounded below on $[0,\beta]$ by continuity at zero. Translation cancels in the conditional law of the small box. Its cosine product has mean at least $(2/\pi)^d$ before tilting and loses at most a factor $e^{2\beta}$ after tilting.
+
+\begin{samepage}
+A row reveals at most one group sign. For a strict descendant probe grant \emph{all} signs in its coarse cube. The masses of a group and a cube are at most $e^{2\beta}/P$ and $e^{2\beta}/N$. Thus a run of cost $W$ marks mass at most
+\begin{equation}
+ e^{2\beta} W\left(\frac1P+\frac1{\lambda N}\right).
+ \label{eq:marks}
+\end{equation}
+\end{samepage}
+In the randomized case multiply $W$ by the fixed repetition count in Section~\ref{sec:random}. As long as the resulting mass is below $1/2$, the same two arguments apply. Flipping all unseen signs forces deterministic error at least $H/2$. For random signs, every untouched sign remains fair conditional on the enlarged transcript, and the fourth-moment argument with $P$ groups forces $\varepsilon\ge H/(8\sqrt P)$.
+
+For small $\varepsilon$, constant inputs require $W\ge1$. Round a sufficiently large fixed multiple of $\max\{1,W/\lambda\}$ up to obtain $N$, and the same multiple of $W$ to obtain $P$, again in powers of $2^d$. This keeps~\eqref{eq:marks} below $1/2$ even after repetition. If $u+s>\log_2g$, then $W\gtrsim n$. Otherwise
+\[
+ \varepsilon\gtrsim \max\{1,W/\lambda\}^{-s/d} W^{-b/d}.
+\]
+For $W\ge\lambda$ this gives $W\gtrsim(\lambda^s\varepsilon^{-d})^{1/(s+b)}$. For $W<\lambda$ it gives the row-only bound when $b>0$ and precludes small $\varepsilon$ when $b=0$.
+\end{proof}
+
+\section{What the Tree Can Reveal}\label{sec:advice}
+
+Suppose preprocessing can choose a dyadic hierarchy using the values. At each node it may bisect any axis not yet used on that path in the current sweep of $d$ splits. The levels $dt$ remain unchanged. The decoder sees the grouping of the \emph{labelled} rows for free. The unlabelled binary shape alone is identical for all these trees.
+
+\begin{proposition}[Public choice of hierarchy]\label{prop:advice}
+For a menu of at most $J$ such hierarchies, with $J$ fixed independently of $n$ and $\varepsilon$, the deterministic rate in Theorem~\ref{thm:probes}(ii) persists. Conversely, for $d\ge2$ and public grid keys, $O((1+\log(1/\varepsilon))^{d+1})$ independent binary choices of split order suffice for zero probes, simultaneously for every query of scale $\beta$, once the grid is large enough.
+\end{proposition}
+
+\begin{proof}
+Pad the menu to $J$ entries. Use the hidden signs at a common cubic level with $N$ cubes, $H_t\ge8J\varepsilon$ and $\max_C\pi_C\le1/(4J)$. Run each decoder on the all-positive signs under its designated tree, truncating after the promised budget $W$ even on inputs that would have selected a different tree. If $JW<\psi(\beta)N/2$, the union of the marks has mass below $1/2$. All $J$ transcripts are fixed when the unmarked signs vary.
+
+Flip unmarked signs successively. For $i=0,\ldots,J$ stop at the first flipped mass at least $i/(2J)$. Each overshoot is at most $1/(4J)$, so consecutive outputs differ by at least $H_t/(2J)>2\varepsilon$. Two of these $J+1$ inputs must select the same hierarchy, a contradiction. The depth choice in Theorem~\ref{thm:probes} with tolerance $4J\varepsilon$ gives the claimed order. If $N$ is too small for the mass condition, $n$ is bounded for fixed $J$ and sufficiently small $\varepsilon$. Then $J+1$ separated constant inputs already force a probe. The upper bound follows from regularity.
+
+For the converse use the last two axes of the last sweep. On each disjoint $2\times2$ block, splitting horizontally or vertically first stores one bit in the sibling relation. This supplies $n/4$ bits with the same leaf depth and diameter bounds.
+
+Put $x_j=k_j/R$ on the active coordinates, $w=R q_{1:d}$ and $B=\sqrt d\,\beta$. Then $\norm{x_j}_\infty\le1$ and $\norm w_1\le B$. Store quantized versions of
+\[
+ m_\nu=\frac1n\sum_j x_j^\nu v_j,\qquad |\nu|\le h.
+\]
+A table indexed by $\{0,\ldots,h\}^d$ with $b$ bits per scalar uses at most $d_v(h+1)^d b$ bits. A uniform mesh on $[-\MV,\MV]$ gives vector error at most $\eta$ if $2^b\ge1+2\MV\sqrt{d_v}/\eta$. From this table alone return
+\[
+ \frac{n}{Z}\sum_{|\nu|\le h}\frac{w^\nu}{\nu!}\,\widetilde m_\nu .
+\]
+The absolute coefficients sum to at most $e^B$ and $Z/n\ge e^{-B}$. Thus the error is at most
+\[
+ e^{2B}\left(\eta+\MV B^{h+1}/(h+1)!\right).
+\]
+Choose $\eta=\varepsilon e^{-2B}/2$ and increase $h$ until the second term inside parentheses is at most $\eta$. The ratio of successive terms is at most $1/2$ past $2B$, so $h,b=O(1+\log(1/\varepsilon))$. Neither the table nor the hierarchy depends on the query.
+\end{proof}
+
+\section{Implications for an Attention Head}\label{sec:discussion}
+
+\lead{What a probe costs.}
+At $D=d_v=64$ and $r=1$, the two arrays in~\eqref{eq:model} hold
+$S=\binom{66}{2}+64\cdot65=6{,}305$ scalars. A raw row holds $128$. Table~\ref{tab:cost} compares the resulting counts at equal precision. It charges the full arrays, excluding metadata and optional statistics. On this zero-padded planar grid only $6+64\cdot3=198$ entries can be nonzero. With public keys, keeping just the three mixed features per channel in the last row of Table~\ref{tab:cost} gives a ratio of $3\cdot4{,}096/65{,}536=0.1875$ against raw values. The full arrays cost $3.0786$ times a scan of both keys and values.
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+Bound & Values & $\beta$ & Depth $\ell$ & Summaries & Ratio & Error bound\\\midrule
+Diameter & Bounded & 1 & 12 & 4096 & 3.0786 & 0.00904\\
+Diameter & $L=1$ & 1 & 10 & 1024 & 0.7697 & 0.00770\\
+Ball & Bounded & 1 & 8 & 256 & 0.1924 & 0.00788\\
+Variance & Bounded & 1 & 6 & 64 & 0.0481 & 0.00273\\
+Grid & Bounded & 1 & 6 & 64 & 0.0481 & 0.00260\\
+Median & Bounded & 1 & 4 & 16 & 0.0120 & 0.00908\\
+Variance & Bounded & 16 & 14 & 16384 & 12.3145 & 0.00198\\
+Grid & Bounded & 16 & 12 & 4096 & 3.0786 & 0.00972\\\bottomrule
+\end{tabular}
+\caption{Scalar counts for a single query on a $256\times256$ grid. Here $c_0=4\sqrt2$, $R=\MV=1$ and $\varepsilon=0.01$. The ratio is $S2^\ell/(128n)$. Diameter and Ball use~\eqref{eq:level} with the generic diameter and the optimal ball, respectively. Variance uses Lemma~\ref{lem:bracket} with the ball in~\eqref{eq:one}. Grid and Median use~\eqref{eq:sandwich} and~\eqref{eq:slice} with public keys. Error bounds are rounded up.}\label{tab:cost}
+\end{table}
+
+\begin{samepage}
+At $\beta=1$, the optimal ball reduces the bounded-value count from $4{,}096$ to $256$ summaries. Using the variance brings it down to $64$, matching the grid test at $a=32$. The median decoder certifies $a=64$ with $16$ summaries. Since~\eqref{eq:sandwich} rules out $a=128$, this is the coarsest feasible cubic level.\par
+\end{samepage}
+
+At $\beta=16$ the tests separate. The variance bound for $a=4$ is about $0.01033$, above the target. The grid test certifies $a=4$ and rules out $a\ge8$ (Figure~\ref{fig:resolution}b). Even score symmetry suffices at $a=4$. The proof of Corollary~\ref{cor:symmetric} gives $z_C\le 1+\sigma_C^2(\cosh\theta-1)/\theta^2$ for $\theta=\theta_{\rm cube}$, yielding $0.00973$ in~\eqref{eq:one}.
+
+Storing both arrays at every node of a full binary tree with $N$ leaves costs $(2N-1)S$ scalars.
+
+\lead{When does regularity help?}
+For keys $k_i=W_K h_i$ and values $v_i=W_V h_i$, suppose $\norm{W_K(h_i-h_j)}_2\ge\gamma\norm{h_i-h_j}_2$ for every observed pair and some $\gamma>0$. Then $L=\norm{W_V}_{\rm op}/\gamma$ suffices. A difference in the kernel of $W_K$ that survives $W_V$ gives identical keys and distinct values, ruling out any finite $L$.
+
+\subsection{What First-Order Moments Retain in Two Pretrained Heads}\label{sec:heads}
+
+We inspect both 64-dimensional first-layer heads of BERT-Tiny~\citep{bert,turc}. From uncased WordPieces in WikiText-2 raw test order~\citep{wikitext} we take the first 32 disjoint blocks of 126 tokens. Adding \texttt{[CLS]} and \texttt{[SEP]} gives 128 rows. We divide all queries by $\sqrt{64}$ and disable dropout.
+
+In both studies the observed maximum value norm for each head and input serves as the supplied class bound $\MV$ and the scale for errors. For each BERT block we set $R=\rho_{\rm root}$ and compute $\reff$ from the singular values of the row-centred score matrix. This uses the empirical query second moment and centred key covariance in~\eqref{eq:floor}. Four median splits on the widest key coordinate, breaking ties by index at each node, leave eight rows per cell.
+
+\begin{table}[!htb]
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}crrrrrr@{}}\toprule
+Head & $\reff$ & $\beta$ & $\rho_C/R$ & $R_C$ & $R_C/R_{\rm root}$ & Root risk\\\midrule
+1 & 24.867 & 10.879 & 0.748 & 8.007 & 0.692 & 0.443\\
+2 & 19.999 & 8.736 & 0.799 & 13.504 & 0.758 & 0.294\\\bottomrule
+\end{tabular*}
+\medskip
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}crrrrrrr@{}}\toprule
+ & Mean & \multicolumn{2}{c}{\eqref{eq:one} with $U$} & \multicolumn{2}{c}{\eqref{eq:one} with $Z$} & \multicolumn{2}{c}{\eqref{eq:center} with $U$}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Head & Error & Error & Bound & Error & Bound & Error & Bound\\\midrule
+1 & 0.139 & 0.226 & 0.752 & 0.164 & 0.530 & 0.115 & 1.782\\
+2 & 0.102 & 0.129 & 0.558 & 0.088 & 0.344 & 0.071 & 1.290\\\bottomrule
+\end{tabular*}
+\caption{BERT-Tiny geometry and root risk (top) and depth-four estimates (bottom). Mean uses cell means. Both $U$ estimates use first-order summaries. The $Z$ columns compute exact mass from public keys. Only the bound in~\eqref{eq:center} uses the optional value radius $R_C$. Risk, errors and bounds are in units of $M_V$. We take medians over cells or queries within blocks, then over blocks.}\label{tab:heads}
+\end{table}
+
+\lead{Information loss with public keys.}
+For Table~\ref{tab:heads} we solve~\eqref{eq:duality} at the root for each query, maximizing over bounded values. After one split the error can vanish. If $F_C=[\mathbf1,K_C]$ has full row rank, $F_C^\top V_C$ determines $V_C$ for every value array.
+
+\begin{samepage}
+We count singular values above $\max\{|C|,65\}\,2^{-52}\sigma_{\max}(F_C)$ in float64. The 64 root matrices have rank 65 on 128 rows. All 128 half-blocks have rank 64 and all $1{,}024$ leaves have rank eight. Both partitions thus meet the numerical rank test for zero minimax error at every query. An independent pivoted QR solve recovers every leaf value to within $10^{-13}$ times the largest row norm in its leaf.\par
+\end{samepage}
+
+\begin{samepage}
+\lead{Summary size.}
+Full row rank forces $D+1\ge|C|$, so the mixed array has at least $|C|d_v$ entries. With public keys, the two depth-one probes read $2\times65\times64=8{,}320$ mixed scalars per head and block versus $128\times64=8{,}192$ raw values. At depth four, counting both arrays as in Table~\ref{tab:cost} gives $16\times6{,}305=100{,}880$ scalars versus $128\times128=16{,}384$ in raw keys and values.\par
+\end{samepage}
+
+\begin{samepage}
+\lead{Estimator error.}
+The mean baseline returns $\sum_C A_C\bv/A$. For $U$ we use Lemma~\ref{lem:bracket} with $u_c=-\ell_c=\min\{\norm q_2\rho_C,\sqrt{|C|-1}\,\sigma_C\}$, giving the factor $\sqrt7$ on eight-row leaves. The exact-mass columns replace $U$ by $Z$ throughout~\eqref{eq:one}. In~\eqref{eq:center} we take $P(x)=1+x$ and $b_C=z_C^+-1$. This estimate has the smallest median errors, yet its bounds exceed the unit bound for returning zero. The leaf radii still reach $69\%$ and $76\%$ of the root value radii.
+\end{samepage}
+
+\subsection{How Many Raw Rows Match a Summary?}\label{sec:long}
+
+For a longer causal context, use the last query of the $4{,}096$- and $8{,}192$-token prefixes of eight disjoint WikiText-2 test blocks. We take all nine query heads in layers 1, 15 and 30 of SmolLM2-135M~\citep{smollm2}, after rotary position encoding, with queries scaled by $1/8$. The prefixes overlap and three query heads share each key--value head. We charge each of the 432 queries separately. Split the keys as in Section~\ref{sec:heads} down to 128 rows per cell.
+
+First make the keys public. Write $\mathcal P_m$ for the partition into $m$-row cells and $T_k$ for the indices of the $k$ largest weights $p_{(1)}\ge\cdots\ge p_{(k)}$. For a fixed purchase of first-order moments on $\mathcal P$ and individual rows $T$, the minimax error over bounded values, in units of $\MV$, is
+\begin{equation}
+ R(\mathcal P,T)=\sum_{C\in\mathcal P}\min_a\norm{p_{C\setminus T}-F_{C\setminus T}a}_1,
+ \qquad R_{\rm raw}(k)=1-\sum_{j=1}^k p_{(j)} .
+ \label{eq:diagnostic}
+\end{equation}
+Here $p_I$ restricts the global weights to $I$. In~\eqref{eq:duality} use the block diagonal matrix with blocks $F_C=[\mathbf1,K_C]$ and add one indicator column per read row. Its coefficient cancels that row's residual exactly. For rows alone, reading $T_k$ and returning the observed weighted sum attains $R_{\rm raw}(k)$. On the zero transcript of any adaptive row decoder, fill all unread values with either sign of one extremal vector. The two completions force error at least the unseen mass.
+
+One summary costs 65 value rows. For $k=65n/128$, compare $R_{\rm mom}=R(\mathcal P_{128},\varnothing)$ with $R_{\rm raw}(k)$. An exploratory split spends half the same budget on the 256-row parents and half on individual rows, giving $R(\mathcal P_{256},T_{k/2})$.
+
+\mfig[!htb]{fig10_context}{Worst-case recovery with public keys. We use the observed SmolLM2-135M queries and keys and vary all value rows within the ball of radius $\MV$. (a) $\lambda_*=(128/n)\min\{j:R_{\rm raw}(j)\le R_{\rm mom}\}$ is the matching raw budget per cell, averaged over cells. Above the dashed line the moments win. The horizontal axis uses $n_{\rm eff}=1/\sum_jp_j^2$. (b) Each triplet shows median risks over 72 cases at equal cost. The two lengths are $4{,}096$ and $8{,}192$.}{fig:context}
+
+Moments alone beat rows alone in 10 of 72 first-layer cases at length $4{,}096$ and 8 of 72 at length $8{,}192$. All 18 have $n_{\rm eff}/n>0.28$, yet rows sometimes win above $0.40$. In layers 15 and 30, rows win all 288 comparisons. There the median $n_{\rm eff}$ is below six in each layer pooling both lengths.
+
+Compare the equal split with the better pure allocation, treating risk differences up to $10^{-5}$ as ties. In layer 1 it wins 110 times and loses 34. In layers 15 and 30 it wins 9 times, loses 264 and ties 15. Its risk stays below $0.1$ throughout, including 51 first-layer cases where neither pure allocation meets that target.
+
+With keys available only through probes, the two full arrays on $\mathcal P_{128}$ cost $6{,}305/(128\cdot128)\approx38.5\%$ of the scalar count of a full scan. For these 128-row cells, $u_c=-\ell_c=\min\{\norm q_2\rho_C,\sqrt{127}\,\sigma_C\}$. On the observed values, the estimator in~\eqref{eq:one} meets $0.1\MV$ in 106 of 432 cases. Its certificate exceeds $0.83\MV$ in every case. With public keys the mixed purchase instead has worst-case risk at most $0.05260\MV$ across these queries. The two comparisons use different information and different decoders.
+
+\section{Choosing Which Rows to Read}\label{sec:select}
+
+Fix the public keys and a query. Select all observations before seeing the bounded values. Each purchased first-order node supplies affine features supported on its rows. Each individual read supplies an indicator. With these columns,~\eqref{eq:duality} gives the recovery risk by linear programming, even with the optional statistics. Which purchase minimizes this risk under a budget?
+
+Given one summary, the heaviest row can be the wrong choice. Take $q=1$ and keys $(-1,0,1,1)$. Reading the lightest row leaves two distinct keys, so an affine fit is exact. Reading a heaviest row leaves $(-1,0,1)$. The secant through the extreme weights and the dual witness $(1/2,-1,1/2)$ give risk $(\cosh 1-1)/Z\approx0.07981$.
+
+\lead{Fixed dimension.}
+Use the exact arithmetic model of Section~\ref{sec:random}, charging one operation for each exponential or comparison. This supplies all $p_i$ in $O(nD)$ work. For $b$ reads in $C$, minimize the sum of the $|C|-b$ smallest absolute residuals in~\eqref{eq:diagnostic}. This is least trimmed absolute deviations regression~\citep{hawkins}. It suffices to interpolate each row basis of $F_C$ and sort the residuals. Indeed, choose an optimal fit and deletion set with the most zero residuals, counting deleted rows too. If the exact rows do not span the row space, perturb the fit in a direction fixing them but changing some prediction. With deletions fixed the loss is locally affine, hence flat by optimality. Moving to the nearest new zero preserves the loss and contradicts maximality.
+
+For the complete partitions in~\eqref{eq:diagnostic}, tabulate minimum risk by counts of summaries and rows. Either buy a node and use its trimmed fit, or split both counts between its children and add their risks. This recursion applies only to disjoint summaries covering all rows.
+
+\lead{Arbitrary fixed purchases.}
+Take $q=1$ and four leaves of a balanced tree, with keys $(2,2,3,3)$ in the first and $(0,0,1,1)$ in each other leaf. At price two and budget four, the root and the first leaf suffice for exact recovery. Subtraction gives two groups with two distinct keys each. Buying both children leaves four distinct keys in one child. Buying the root plus two rows leaves at least three distinct keys unread. Strict convexity rules out exact affine recovery in either case.
+
+To allow nesting and uncovered rows, let $C(i)$ be the deepest purchased node containing $i$, or $\bot$ if none. Write $f_i^\top=(1,k_i^\top)$. For a fixed node set and raw rows $T$, the normalized risk is
+\[
+ \min_{(a_C)}\sum_{i\notin T}|p_i-f_i^\top a_{C(i)}|,\qquad a_\bot=0 .
+\]
+Indeed, multiply each node's averages by its count to obtain sums. Their coefficients add along each path. Any $a_C$ can be realized by using $a_C-a_A$ on the sums at $C$, where $A$ is its nearest purchased ancestor or $\bot$ if none.
+
+Form a common list $\mathcal A$ containing zero and one interpolant for each consistent set of at most $D+1$ rows. For each purchased $C$ apply the zero-residual argument to $\{i\notin T:C(i)=C\}$, treating all other rows as deleted. This group has an optimal fit interpolating a basis of the full feature matrix, so the list suffices and $|\mathcal A|\le1+\sum_{j=0}^{D+1}\binom nj$.
+
+Let $J_C(a;s,b)$ be the minimum loss in the subtree at $C$ with inherited coefficient $a\in\mathcal A$, exactly $s$ summaries and $b$ raw reads. Let $H_C$ forbid buying $C$ itself. Infeasible entries are $+\infty$. At a leaf, $H_C(a;0,b)$ sums the $|C|-b$ smallest values of $|p_i-f_i^\top a|$. At an internal node with children $L,R$,
+\[
+ H_C(a;s,b)=\min_{\substack{0\le j\le s\\0\le k\le b}}
+ \bigl[J_L(a;j,k)+J_R(a;s-j,b-k)\bigr].
+\]
+At every node either pass $a$ unchanged or buy the node and choose a new coefficient,
+\[
+ J_C(a;s,b)=\min\left\{H_C(a;s,b),\ \min_{a'\in\mathcal A}H_C(a';s-1,b)\right\}.
+\]
+For budget $B$, minimize $J_{\rm root}(0;s,b)$ over $\lambda s+b\le B$. After suppressing unary nodes there are $O(n^3|\mathcal A|)$ entries. Each split checks $O(n^2)$ count pairs and the minimum over $a'$ is shared by all incoming coefficients. This costs $O(n^5|\mathcal A|)$ operations after list construction, polynomial in $n$ at fixed $D$.
+
+\lead{Growing dimension.}
+For general regression data, least trimmed absolute deviations is NP-hard~\citep[Thm.~5.11]{bernholt}. Here the response $p$ must be the softmax of a linear function of the same keys used for fitting. With at most two scores, the exponential agrees with an affine function of the score, so one affordable root summary suffices for exact recovery. Three scores already permit hardness.
+
+\begin{theorem}[Selecting the observations]\label{thm:selection}
+Consider rational public keys and a rational query, $r=1$, $d_v=\MV=1$ and whole summaries priced at $\lambda=D+1$ in row units. Given a tree and a budget, minimize worst-case recovery error over purchases fixed before seeing the values. In the ordinary bit model, as $D$ varies it is NP-hard to distinguish minimum error zero from error at least $1/(40n)$. This holds both for partitions augmented by rows and for unrestricted fixed purchases, even with scores in $\{-1,0,1\}$.
+\end{theorem}
+
+\begin{proof}
+We reduce from monotone 1-in-3 SAT~\citep[Sec.~3.1]{moorerobson}. Each clause requires exactly one true variable.
+With $t\ge1$ variables and $m$ clauses, set $D=t+1$ and $q=(1,0,\ldots,0)$. Write keys as $(z,x)$ with $x\in\R^t$. The $n=4t+2+m$ rows are
+\[
+ \begin{array}{@{}ll@{}}
+ \text{anchors} & t+1\text{ copies each of }(0,0),(1,0),\\
+ \text{variable }i & (-1,e_i),\ (-1,e_i/2),\\
+ \text{clause }(i,j,k) & (-1,(e_i+e_j+e_k)/4).
+ \end{array}
+\]
+Split the root as evenly as possible and refine its children arbitrarily. Budget $\lambda+t=2t+2<2\lambda$ permits at most one summary. Without the root some row remains uncovered, since $2t+2<n$ and $\lceil n/2\rceil+t<n$. Flipping that row between $\pm1$ with all others zero forces error at least its weight, which exceeds $1/(9n)$.
+
+With the root, at most $t$ rows can be read individually. Use
+\[
+ e^z=1+(e-1)z+\Delta\,\mathbf1_{\{z=-1\}},\qquad
+ \Delta=e+e^{-1}-2>1.
+\]
+The first two terms are affine. Subtracting them in~\eqref{eq:diagnostic} and rescaling gives the risk for a fixed read set $T$ as
+\begin{equation}
+ \frac{\Delta}{Z}\min_{a,b,u}
+ \sum_{j\notin T}\big|\mathbf1_{\{z_j=-1\}}-a-bz_j-x_j^\top u\big| .
+ \label{eq:rational}
+\end{equation}
+For a satisfying assignment take $a=b=0$ and set $u_i=1$ for false and $2$ for true. In each pair, read the row where the fit misses the target. Each clause has sum $1+1+2=4$, so all remaining residuals vanish (Figure~\ref{fig:selection}).
+
+\mfig[!htb]{fig11_selection}{The reduction in Theorem~\ref{thm:selection}. (a) The dashed line fits both anchor scores, leaving gap $\Delta$ at $-1$. (b) Matching the target $1$ on one variable row fixes $u_i$ at $1$ or $2$. (c) With $s$ true variables the absolute clause residual is $|1-(3+s)/4|$.}{fig:selection}
+
+Conversely, suppose the sum in~\eqref{eq:rational} is $L<1/13$. Both types of anchor survive, so $|a|,|a+b|\le L$ and $c=1-a+b\ge1-3L>10L$. Keeping both rows of a variable would give $|u_i-c|,|u_i/2-c|\le L$, hence $c\le3L$. Thus exactly one row per variable is read and all clauses survive.
+
+The retained row places $u_i$ within $2L$ of $c$ or $2c$. Assign false or true accordingly. In a clause with $s$ true variables, $u_i+u_j+u_k$ is within $6L$ of $(3+s)c$ and within $4L$ of $4c$. Hence $|s-1|c\le10L<c$, forcing $s=1$.
+
+An unsatisfiable instance therefore has risk at least $\Delta/(13Z)>1/(40n)$ since $Z<3n$. The construction uses a fixed rational alphabet and polynomially many bits. The selected row indices alone recover the assignment in the small-error case.
+\end{proof}
+
+Consequently an additive $1/(100n)$ approximation to the optimal risk would decide the satisfiability problem.
+
+\lead{Implications.}
+Theorem~\ref{thm:price} gives the worst-case price of information on a grid. Theorem~\ref{thm:selection} shows why choosing the observations for a particular query can itself be hard. On measured heads, even a small observed error can coexist with a loose certificate. Our bounds assume exact arithmetic. Finite-precision certification would also have to account for rounding.
+
+\lead{Reproducibility.}
+The supplement (SHA-256 prefix \texttt{f08dcb9e312a07a8}) maps results to Lean~4 proofs in \path{paper/BUILD.md}. In \path{verification/}, \path{verify.py} checks Tables~\ref{tab:check}--\ref{tab:cost} and the finite examples. The scripts \path{heads.py} and \path{context.py} reproduce Table~\ref{tab:heads} and Figure~\ref{fig:context} from pinned inputs.
+
+\acks{During the past 36 months, the author has received no third-party funding or support for this work and has had no competing interests.}
+
+\bibliography{references}
 \end{document}

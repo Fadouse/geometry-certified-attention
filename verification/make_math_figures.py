@@ -1,68 +1,24 @@
 #!/usr/bin/env python3
-"""Visual proofs for "The Geometry of Certified Softmax Attention".
+"""Vector figures for The Geometry of Certified Softmax Attention.
 
-Ten figures, one idea each, numbered as in their file names (fig0 .. fig9; the paper
-prints them as Figures 1 .. 10).  fig0 is the map of the paper; every other figure draws
-an exact construction next to its exact quantitative consequence:
-
-  0 dichotomy Theorems 1-12  masses against means, high against low intrinsic dimension
-  1 gibbs     Theorem 1      two annealed parabolas tangent to one ray; participation exponent
-  2 schatten  Theorem 3      support functions of enclosing envelopes; M* and its extremal law
-  3 bennett   Theorem 4      two quadratics, two chords; cubic width of the bracket
-  4 rope      Theorem 5      partial sums of unit phasors stay on a circle; dephasing front
-  5 trap      Theorem 6      Frobenius energy against nuclear mass of a power-law spectrum
-  6 tilt      Theorem 7      ESS and KL as two gaps of one convex function
-  7 frozen    Theorem 9(iii) where mass and squared mass live; rows needed to halve each
-  8 rmsnorm   Theorem 10(i)  the RMSNorm Jacobian as two similar triangles
-  9 manifold  Theorem 12(b)  polar, thermal and geometric heights of the shell; crossover
-
-Nothing is hand-placed that can be computed: curves, tangency points, ellipses,
-supporting lines, brackets and frontiers come from the formulas, and each figure
-function asserts the identities it depicts before it draws.  fig1-fig9 carry no
-theorem numbers; the captions in geometry_certified_attention.tex do.  The map (fig0)
-prints theorem and section numbers and checks them against the .aux file of the paper.
-
-Typography: text and mathematics are set by LaTeX in Computer Modern (usetex,
-Type-1 fonts embedded) at the size they are printed, so canvases are TEXTWIDTH
-inches wide and carry real 7-8.5 pt type; the paper includes them unscaled.
-PNG previews are rasterized from the PDF itself.  After drawing, every label is
-checked to lie on the canvas and to overlap no other label; a failure aborts.
-PDFs carry no dates and stable font-subset names, so a rebuild is byte-identical.
-
-Inputs: fig9 uses verify_thm12.py (reference implementation of Algorithm 2, imported),
-verify_thm12_results.json (lattice instances, panel c) and
-../results/e2e_cpu_suite.json (panel d).  fig0 reads its three measured lines
-from ../results/{dir1_results,e2e_cpu_suite}.json.  fig7 is a seeded Monte-Carlo
-computation and reproduces exactly; all other figures are closed-form.
-
-Usage:  make_math_figures.py              build every figure
-        make_math_figures.py gibbs f3     build a subset (name, or f<number> as in the
-                                          file name: f0 is the map, f9 the crossover)
+Run with zero or more names from FIGURES, or no arguments for all figures.
 """
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import string
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
-from statistics import NormalDist
-
-sys.dont_write_bytecode = True      # importing verify_thm12 must not leave a __pycache__ behind
 
 import numpy as np
 import matplotlib
 
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
-from matplotlib import patheffects
 from matplotlib.backends import backend_pdf
-from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.colors import to_rgb
 from matplotlib.patches import Circle, Ellipse, FancyArrowPatch, Polygon, Rectangle
-
 
 
 def _stable_subset_prefix(charset) -> str:
@@ -83,25 +39,22 @@ def _stable_subset_prefix(charset) -> str:
 backend_pdf.PdfFile._get_subset_prefix = staticmethod(_stable_subset_prefix)
 
 ROOT = Path(__file__).resolve().parents[1]
-RES = ROOT / "results"
 OUT = ROOT / "paper" / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # ----------------------------------------------------------------------------
 # House style
 # ----------------------------------------------------------------------------
-TEXTWIDTH = 6.30          # inches; figures are drawn at print size
-PREVIEW_DPI = 320
+TEXTWIDTH = 6.30          # original canvas width in inches
 
 INK = "#1A2233"           # text, axes, exact reference curves
 NAVY = "#1B2A49"
-COBALT = "#24509A"        # l2 / squared mass / Frobenius: the escape
-CRIMSON = "#A23B48"       # l1 / ordinary mass / nuclear: the barrier
+COBALT = "#24509A"        # scores and upper bounds
+CRIMSON = "#A23B48"       # signed values and nuclear norm
 TEAL = "#1F7A74"          # lower bounds, constructions
 PLUM = "#6E3A7C"          # derived gaps, brackets
 GRAY = "#6C7480"
 RULE = "#B9BFC9"          # hairlines
-PALE = "#E9ECF1"
 
 
 def tint(color: str, amount: float) -> tuple[float, float, float]:
@@ -110,16 +63,20 @@ def tint(color: str, amount: float) -> tuple[float, float, float]:
     return (1 - amount + amount * r, 1 - amount + amount * g, 1 - amount + amount * b)
 
 
+# At 6.30 inches the canvas is reduced by 6/6.30 in the printed article.
+FS_NOTE = 9.6     # labels remain above 9 pt at the JMLR text width
+FS_TAG = 10.0     # panel headings
+
 plt.rcParams.update({
     "text.usetex": True,
     "text.latex.preamble": r"\usepackage{amsmath,amssymb}",
     "font.family": "serif",
-    "font.size": 8.5,
-    "axes.labelsize": 8.5,
-    "axes.titlesize": 8.5,
-    "xtick.labelsize": 7.5,
-    "ytick.labelsize": 7.5,
-    "legend.fontsize": 7.5,
+    "font.size": FS_NOTE,
+    "axes.labelsize": FS_NOTE,
+    "axes.titlesize": FS_TAG,
+    "xtick.labelsize": FS_NOTE,
+    "ytick.labelsize": FS_NOTE,
+    "legend.fontsize": FS_NOTE,
     "text.color": INK,
     "axes.labelcolor": INK,
     "axes.edgecolor": INK,
@@ -154,21 +111,8 @@ plt.rcParams.update({
 
 PROBLEMS: list[int] = []  # label problems found by check_text, per figure
 
-# Symbols shared by several figures, as fixed by the text.
-SYM = {
-    "gamma": r"\gamma",        # REM dispersion sigma_n / sqrt(2 log n)   (Theorem 1)
-    "keydim": "D",             # width of keys and queries
-    "resdim": "D_r",           # width of the residual stream             (Theorem 10)
-    "ropebase": r"\Theta",     # base of the rotary frequencies            (Theorem 5)
-}
-
 DASH = (0, (3.2, 2.0))    # continuations, bounds
 DOT = (0, (1.0, 1.6))     # construction lines
-
-FS_NOTE = 7.5     # annotations
-FS_SMALL = 7.0    # secondary annotations
-FS_TAG = 8.5      # panel tags
-
 
 def new_figure(height: float, width: float = TEXTWIDTH):
     return plt.figure(figsize=(width, height))
@@ -195,10 +139,6 @@ def page_angle(ax, p0, p1) -> float:
     return math.degrees(math.atan2(y1 - y0, x1 - x0))
 
 
-def halo(width: float = 2.0, color: str = "white"):
-    return [patheffects.withStroke(linewidth=width, foreground=color)]
-
-
 def vec(ax, p0, p1, color=INK, lw=0.9, head=4.5, zorder=5, ls="-", shrinkA=0, shrinkB=0):
     """A vector with a small, sharp head."""
     a = FancyArrowPatch(p0, p1, arrowstyle="-|>,head_length=1.0,head_width=0.36",
@@ -214,10 +154,8 @@ def leader(ax, p_text, p_target, color=GRAY, lw=0.45, zorder=4):
             zorder=zorder, solid_capstyle="butt")
 
 
-def check_text(fig, name: str, allow: tuple[tuple[str, str], ...] = ()) -> int:
-    """Every label must lie on the canvas and no two labels may overlap.  Rotated labels
-    are tested by their upright bounding boxes, hence the `allow` list of substring pairs
-    for labels that run alongside each other at an angle."""
+def check_text(fig, name: str) -> int:
+    """Check the print-size bounding boxes of all labels, including rotated text."""
     fig.draw_without_rendering()               # axis labels are only placed by a draw
     renderer = fig._get_renderer()
     width, height = fig.bbox.width, fig.bbox.height
@@ -238,351 +176,20 @@ def check_text(fig, name: str, allow: tuple[tuple[str, str], ...] = ()) -> int:
     for i, (ta, a) in enumerate(items):
         for tb, b_ in items[i + 1:]:
             if min(a.x1, b_.x1) - max(a.x0, b_.x0) > 0.4 and min(a.y1, b_.y1) - max(a.y0, b_.y0) > 0.4:
-                if any((u in ta and v in tb) or (u in tb and v in ta) for u, v in allow):
-                    continue
                 print(f"    !! {name}: labels overlap: {ta!r} / {tb!r}")
                 bad += 1
     return bad
 
 
-def save(fig, name: str, dpi: int = 600, allow: tuple[tuple[str, str], ...] = ()):
+def save(fig, name: str, dpi: int = 600):
     pdf = OUT / f"{name}.pdf"
-    PROBLEMS.append(check_text(fig, name, allow))
+    PROBLEMS.append(check_text(fig, name))
     fig.savefig(pdf, dpi=dpi, metadata={"CreationDate": None, "ModDate": None,
                                "Creator": None, "Producer": None})
     plt.close(fig)
-    subprocess.run(["pdftoppm", "-r", str(PREVIEW_DPI), "-png", "-singlefile",
-                    str(pdf), str(OUT / name)], check=True)
-    print(f"  {pdf.name:38s} {pdf.stat().st_size:7d} bytes")
+    print(f"  {pdf.name} ({pdf.stat().st_size:,} bytes)")
 
 
-# ----------------------------------------------------------------------------
-# F0  The dichotomy: a typographic tree, hairlines only
-# ----------------------------------------------------------------------------
-THEOREMS = {            # label in the paper -> number printed on the map
-    "thm:gibbs": 1, "thm:raw": 2, "thm:ell": 3, "thm:bennett": 4, "thm:rope": 5, "thm:gauge": 6,
-    "thm:tilt": 7, "thm:ols": 8, "thm:spec": 9, "thm:rms": 10, "thm:frontier": 11,
-    "thm:manifold": 12,
-}
-SECTIONS = {"sec:barrier": 3, "sec:values": 4, "sec:fmm": 5, "sec:numerics": 6}
-
-
-def _check_numbers() -> str:
-    """The map prints theorem and section numbers; compare them with the last TeX run."""
-    aux = ROOT / "paper" / "geometry_certified_attention.aux"
-    if not aux.exists():
-        return "no .aux file, theorem and section numbers not checked"
-    text = aux.read_text(errors="replace")
-    for label, number in {**THEOREMS, **SECTIONS}.items():
-        key = "\\newlabel{" + label + "}{{"
-        assert key in text, f"label {label} is missing from {aux.name}"
-        found = text.split(key, 1)[1].split("}", 1)[0]
-        assert found == str(number), f"{label} is {found} in the paper, {number} on the map"
-    return f"theorem and section numbers agree with {aux.name}"
-
-
-def _map_measurements():
-    """The measured lines of the map, read from the stored CPU runs (Section 6 of the paper)."""
-    blocks = json.loads((RES / "dir1_results.json").read_text())
-    floor, spread = [], []
-    for model in ("qwen25", "qwen3"):
-        parts = blocks[model]["exp1"]
-        assert len(parts) == 5                                 # five partitions, blocks of 64 keys
-        for part in parts.values():
-            floor.append(part["geom_ell_lb_nats"])
-            spread.append(part["leaf_sigma_med"])
-    e2e = json.loads((RES / "e2e_cpu_suite.json").read_text())
-    skipped, checks, violations = [], 0, 0
-    for run in e2e["exp1_closed_loop_s2ra"]:
-        for r in run["runs"]:
-            if r["mode"] == "s2ra" and r["key_bits"] == 16:
-                checks += r["cert_checks"]
-                violations += r["cert_violations"]
-                if run["n_total"] == 8192 and r["eps_res"] == 0.05:
-                    skipped.append(r["v_skip_pct"])
-    assert len(skipped) == 2 and violations == 0
-    rows = e2e["exp2a_phase_diagram"]["rows"]
-    assert all(r["violations"] == 0 for r in rows)
-    alpha = {r["d_int"]: r["alpha"] for r in rows}
-    return dict(floor=(min(floor), max(floor)), spread=(min(spread), max(spread)),
-                skipped=sorted(skipped), checks=checks,
-                dims=(min(alpha), max(alpha)), alpha=(alpha[min(alpha)], alpha[max(alpha)]))
-
-
-def fig_dichotomy():
-    """What must a certificate control?  O = sum_C pi_C mu_C: masses pi_C = Z_C / Z, which are
-    exponentials of scores, and means mu_C, which are linear in the weights.  Keys split
-    again by intrinsic dimension.  Three leaves: the barrier, escape II, escape I.
-
-    Bold numerals are theorem numbers.  Each leaf lists its theorems with one formula each,
-    then a consequence, then (grey) one measurement of Section 6 read from the stored runs.
-    """
-    status = _check_numbers()
-    T = {k.split(":")[1]: v for k, v in THEOREMS.items()}
-    meas = _map_measurements()
-
-    W, H = TEXTWIDTH, 3.26
-    fig = new_figure(H)
-    ax = fig.add_axes([0, 0, 1, 1])
-    ax.set_xlim(0, W)
-    ax.set_ylim(H, 0)                                          # inches, measured from the top
-    ax.axis("off")
-    hair = dict(color=INK, lw=0.45, solid_capstyle="butt", zorder=2)
-
-    width, gutter = 2.0, 0.11
-    left = 0.5 * (W - 3 * width - 2 * gutter)
-    cols = {k: (left + i * (width + gutter), left + i * (width + gutter) + width)
-            for i, k in enumerate("ACB")}
-    mid = {k: 0.5 * (a + b) for k, (a, b) in cols.items()}
-    x_keys = 0.5 * (mid["A"] + mid["C"])
-    x_root = 0.5 * W
-
-    # --- root ---------------------------------------------------------------------
-    ax.text(x_root, 0.165, r"\textsc{certified softmax attention}", fontsize=9.0, ha="center",
-            va="baseline")
-    ax.text(x_root, 0.385, r"$O=\sum_j p_j\,v_j,\ \ p_j\propto e^{\langle q,k_j\rangle}$"
-            r"\qquad read less, return $(\widehat O,\eta)$ with "
-            r"$\|\widehat O-O\|_2\le\eta\le\varepsilon$", fontsize=FS_TAG, ha="center", va="baseline")
-    ax.text(x_root, 0.565, rf"\textbf{{{T['raw']}}}\enspace without summaries, a worst case forces "
-            r"every key read and all but an $\epsilon$-fraction of the value reads",
-            fontsize=FS_SMALL, color=GRAY, ha="center", va="baseline")
-
-    # --- first split: masses against means ------------------------------------------
-    y_bar1, y_l1 = 0.755, 0.985
-    ax.plot([x_root, x_root], [0.64, y_bar1], **hair)
-    ax.plot([x_keys, mid["B"]], [y_bar1, y_bar1], **hair)
-    for x0 in (x_keys, mid["B"]):
-        ax.plot([x0, x0], [y_bar1, y_l1 - 0.13], **hair)
-    ax.text(x_keys, y_l1, r"\textit{masses}\enspace $Z_C=\sum_{j\in C}e^{\langle q,k_j\rangle}$",
-            fontsize=FS_TAG, ha="center", va="baseline")
-    ax.text(x_keys, y_l1 + 0.15, r"keys: exponential in the scores", fontsize=FS_SMALL, color=GRAY,
-            ha="center", va="baseline")
-    ax.text(mid["B"], y_l1, r"\textit{means}\enspace $\mu_C=\sum_{j\in C}p_{j|C}\,v_j$",
-            fontsize=FS_TAG, ha="center", va="baseline")
-    ax.text(mid["B"], y_l1 + 0.15, r"values: linear in the weights", fontsize=FS_SMALL, color=GRAY,
-            ha="center", va="baseline")
-
-    # --- second split: intrinsic dimension of the keys --------------------------------
-    y_bar2, y_head = 1.335, 1.60
-    ax.plot([x_keys, x_keys], [y_l1 + 0.21, y_bar2], **hair)
-    ax.plot([mid["A"], mid["C"]], [y_bar2, y_bar2], **hair)
-    for k in ("A", "C"):
-        ax.plot([mid[k], mid[k]], [y_bar2, y_head - 0.125], **hair)
-    ax.plot([mid["B"], mid["B"]], [y_l1 + 0.21, y_head - 0.125], **hair)
-    # --- leaves -----------------------------------------------------------------------
-    f_lo, f_hi = meas["floor"]
-    s_lo, s_hi = meas["spread"]
-    d_lo, d_hi = meas["dims"]
-    leaves = {
-        "A": dict(
-            color=CRIMSON, head=r"\textsc{barrier}", case=r"high intrinsic dimension",
-            sec=SECTIONS["sec:barrier"],
-            rows=[(T["ell"], r"ellipsoid floor", r"$\ge\|\Sigma_Q^{1/2}\Sigma_C^{1/2}\|_*$"),
-                  (T["bennett"], r"mass bracket", r"sharp, cubic width"),
-                  (T["rope"], r"rotation", r"rank $1\to2$ per plane"),
-                  (T["gauge"], r"low-rank scores", r"pay $\sum_{i>r}\lambda_i$"),
-                  (T["tilt"], r"query reuse", r"$\mathrm{ESS}=e^{2K(1)-K(2)}$")],
-            then=(T["manifold"], [r"lattices, $n\le n_-(d)$: pruning and",
-                                  r"order-$0$ closure read half the mass"]),
-            data=[r"two frozen models, 64-key blocks:",
-                  rf"floor ${f_lo:.1f}$--${f_hi:.1f}$, spread ${s_lo:.1f}$--${s_hi:.1f}$ nats"]),
-        "C": dict(
-            color=TEAL, head=r"\textsc{escape ii}", case=r"low intrinsic dimension $d$",
-            sec=SECTIONS["sec:fmm"],
-            rows=[(T["frontier"], r"frontier", r"$\|\widehat O-O\|_2\le\sum_{C}\eta(C)$"),
-                  (T["manifold"], r"closure", r"$\theta^\star\asymp\varepsilon^{1/p}$,\ \ $p\in\{1,2,3\}$"),
-                  (T["manifold"], r"pruning", r"reads one score shell"),
-                  (T["manifold"], r"lattices", r"no read if $n\ge n_+(d)$")],
-            then=(T["manifold"], [r"deep trees, any $n$: a frontier of",
-                                  r"$O\bigl((\max\{1,\beta\}/\varepsilon^{1/p})^{d}\bigr)$ nodes"]),
-            data=[r"Gaussian keys, rows opened $\propto n^{\alpha}$:",
-                  rf"$\alpha={meas['alpha'][0]:.2f}$ at $d={d_lo}$, ${meas['alpha'][1]:.2f}$ at $d={d_hi}$"]),
-        "B": dict(
-            color=COBALT, head=r"\textsc{escape i}", case=r"exact scores",
-            sec=SECTIONS["sec:values"],
-            rows=[(T["gibbs"], r"phase II", r"only $\sum_jp_j^2$ is frozen"),
-                  (T["ols"], r"least squares", r"$R^{\top}R\preceq R'^{\top}R'$"),
-                  (T["spec"], r"value error", r"$\le\sum_c\varsigma_{c,h}\|p_c^\perp\|_2$"),
-                  (T["rms"], r"tolerance", r"in units of $\|y\|_2$")],
-            then=(T["spec"], [r"boundedly many reads give",
-                              r"$\|p_{C_K}\|_2\le\varrho\,\|p\|_2$, yet $\|p_{C_K}\|_1\to1$"]),
-            data=[r"two frozen models, no violation:",
-                  rf"${meas['skipped'][0]:.1f}\%$, ${meas['skipped'][1]:.1f}\%$ of values skipped"]),
-    }
-    pitch = 0.152
-    x_num, x_txt = 0.155, 0.225                                # numeral column, text column
-    y_rows = y_head + 0.235
-    y_rule1 = y_rows + 4 * pitch + 0.085
-    y_then = y_rule1 + 0.145
-    y_rule2 = y_then + pitch + 0.085
-    y_data = y_rule2 + 0.135
-    placed, pairs = [], []                                     # for the bounds and gap checks
-    for key, leaf in leaves.items():
-        x0, x1 = cols[key]
-        col = leaf["color"]
-
-        def put(x, y, text, **kw):
-            placed.append((ax.text(x, y, text, va="baseline", **kw), key))
-
-        put(x0, y_head, leaf["head"], color=col, fontsize=FS_TAG, ha="left")
-        put(x1, y_head, leaf["case"] + rf"\enspace\S{leaf['sec']}", color=col, fontsize=FS_SMALL,
-            ha="right")
-        ax.plot([x0, x1], [y_head + 0.055, y_head + 0.055], color=col, lw=0.9, zorder=3,
-                solid_capstyle="butt")
-        last = None
-        for i, (num, name, formula) in enumerate(leaf["rows"]):
-            y0 = y_rows + i * pitch
-            if num != last:                                    # a repeated numeral is left blank
-                put(x0 + x_num, y0, rf"\textbf{{{num}}}", color=col, fontsize=FS_NOTE, ha="right")
-            last = num
-            put(x0 + x_txt, y0, name, fontsize=FS_NOTE, ha="left")
-            put(x1, y0, formula, fontsize=FS_NOTE, ha="right")
-            pairs.append((placed[-2][0], placed[-1][0]))
-        ax.plot([x0, x1], [y_rule1, y_rule1], color=RULE, lw=0.45, zorder=2, solid_capstyle="butt")
-        num, lines = leaf["then"]
-        put(x0 + x_num, y_then, rf"\textbf{{{num}}}", color=col, fontsize=FS_NOTE, ha="right")
-        for i, line in enumerate(lines):
-            put(x0 + x_txt, y_then + i * pitch, line, fontsize=FS_NOTE, ha="left")
-        ax.plot([x0, x1], [y_rule2, y_rule2], color=RULE, lw=0.45, zorder=2, solid_capstyle="butt")
-        put(x0 + x_num, y_data, rf"\S{SECTIONS['sec:numerics']}", color=GRAY, fontsize=FS_SMALL,
-            ha="right")
-        for i, line in enumerate(leaf["data"]):
-            put(x0 + x_txt, y_data + i * 0.138, line, color=GRAY, fontsize=FS_SMALL, ha="left")
-    # every label of a leaf stays inside its column, and name and formula keep a clear gap
-    fig.draw_without_rendering()
-    renderer = fig._get_renderer()
-    outside = []
-    for text, key in placed:
-        box = text.get_window_extent(renderer)
-        lo, hi = box.x0 / fig.dpi, box.x1 / fig.dpi
-        if not (cols[key][0] - 0.005 <= lo and hi <= cols[key][1] + 0.005):
-            outside.append((text.get_text(), round(float(lo), 3), round(float(hi), 3)))
-    assert not outside, f"labels outside their column {cols}: {outside}"
-    for name, formula in pairs:                                # at least 0.09 in between the two
-        gap = (formula.get_window_extent(renderer).x0 - name.get_window_extent(renderer).x1) / fig.dpi
-        assert gap >= 0.09, (name.get_text(), formula.get_text(), round(float(gap), 3))
-    assert y_data + 0.138 + 0.06 < H, (y_data, H)
-    print(f"    dichotomy: {status}; floor {f_lo:.2f}-{f_hi:.2f} nats, spread {s_lo:.2f}-{s_hi:.2f} nats; "
-          f"values skipped at 8K, eps_res 0.05: {meas['skipped']}; {meas['checks']} checks, no "
-          f"violation; alpha {meas['alpha'][0]:.4f} (d = {d_lo}), {meas['alpha'][1]:.4f} (d = {d_hi})")
-    save(fig, "fig0_dichotomy")
-
-
-# ----------------------------------------------------------------------------
-# F1  Double Gibbs transition: one ray, two tangencies
-# ----------------------------------------------------------------------------
-def fig_gibbs():
-    """F(b) = 1 + b^2 (b <= 1), 2b (b >= 1); F(2b)/2 = 1/2 + 2b^2 (b <= 1/2), 2b after.
-
-    Both annealed parabolas are tangent to the same ray y = 2b, the exponent of
-    the largest weight, at b = 1 and b = 1/2.  log_n PR = 2F(b) - F(2b) is twice
-    the gap between the two curves.
-    """
-    def F(b):
-        b = np.asarray(b, dtype=float)
-        return np.where(b <= 1.0, 1.0 + b**2, 2.0 * b)
-
-    def H(b):                                   # F(2b) / 2
-        b = np.asarray(b, dtype=float)
-        return np.where(b <= 0.5, 0.5 + 2.0 * b**2, 2.0 * b)
-
-    def PR(b):
-        return 2.0 * F(b) - 2.0 * H(b)
-
-    # the identities the picture relies on
-    t = np.linspace(0, 1.4, 2801)
-    assert np.allclose(PR(t[t <= 0.5]), 1 - 2 * t[t <= 0.5]**2)
-    assert np.allclose(PR(t[(t >= 0.5) & (t <= 1)]), 2 * (1 - t[(t >= 0.5) & (t <= 1)])**2)
-    assert np.allclose(PR(t[t >= 1]), 0)
-    assert math.isclose(1 + 1.0**2, 2 * 1.0) and math.isclose(2 * 1.0, 2.0)          # contact at b = 1
-    assert math.isclose(0.5 + 2 * 0.5**2, 2 * 0.5) and math.isclose(4 * 0.5, 2.0)    # contact at b = 1/2
-
-    G = SYM["gamma"]
-    bmax = 1.36
-    fig = new_figure(2.68)
-    ax = axes_in(fig, 0.42, 0.55, 3.34, 1.86)
-    bx = axes_in(fig, 4.26, 0.55, 1.92, 1.86)
-
-    b = np.linspace(0, bmax, 681)
-    for a in (ax, bx):
-        for x0 in (0.5, 1.0):
-            a.axvline(x0, color=RULE, lw=0.5, zorder=0)
-
-    # --- (a) free energies ---------------------------------------------------
-    m = b <= 1.0
-    ax.fill_between(b[m], H(b[m]), F(b[m]), color=tint(PLUM, 0.15), lw=0, zorder=1)
-    # annealed continuations past the contact points (not attained)
-    c1 = np.linspace(1.0, bmax, 80)
-    ax.plot(c1, 1 + c1**2, color=CRIMSON, lw=0.6, ls=DASH, zorder=2)
-    c2 = np.linspace(0.5, 0.95, 80)
-    ax.plot(c2, 0.5 + 2 * c2**2, color=COBALT, lw=0.6, ls=DASH, zorder=2)
-    # the common ray below its first contact
-    ax.plot([0, 0.5], [0, 1.0], color=GRAY, lw=0.6, ls=DOT, zorder=2)
-    ax.text(0.185, 0.29, r"$2" + G + r"$", color=GRAY, fontsize=FS_SMALL, ha="left", va="top")
-    # true free energies; where they coincide the line alternates the two colours
-    ax.plot(b, H(b), color=COBALT, lw=1.25, zorder=4, solid_capstyle="butt")
-    mb = b <= 1.0
-    ax.plot(b[mb], F(b[mb]), color=CRIMSON, lw=1.25, zorder=5, solid_capstyle="butt")
-    ax.plot(b[~mb], F(b[~mb]), color=CRIMSON, lw=1.25, zorder=5, ls=(0, (4.5, 4.5)))
-    ax.plot([0.5, 1.0], [1.0, 2.0], ls="none", marker="o", ms=3.4, mfc="white",
-            mec=INK, mew=0.7, zorder=7)
-
-    ax.set_xlim(0, bmax)
-    ax.set_ylim(0, 2.95)
-    ax.set_xticks([0, 0.5, 1.0])
-    ax.set_xticklabels([r"$0$", r"$1/2$", r"$1$"])
-    ax.set_yticks([0, 1, 2])
-    ax.set_xlabel(r"$" + G + r"=\sigma_n/\sqrt{2\log n}$", labelpad=12.5)
-    ax.set_ylabel(r"exponent of $n$")
-    panel_tag(ax, "a", "two free energies, one frozen ray")
-    for x0, lab in ((0.5, r"$" + G + r"^2=1/4$"), (1.0, r"$" + G + r"^2=1$")):
-        ax.annotate(lab, xy=(x0, 0), xycoords=("data", "axes fraction"), xytext=(0, -14.5),
-                    textcoords="offset points", ha="center", va="top", fontsize=FS_SMALL,
-                    color=GRAY)
-
-    ax.text(0.345, 1.215, r"$F(" + G + r")=1+" + G + r"^2$", color=CRIMSON, fontsize=FS_NOTE, ha="center",
-            va="bottom", rotation=page_angle(ax, (0.2, 1.04), (0.5, 1.25)),
-            rotation_mode="anchor")
-    ax.text(0.325, 0.40, r"$\tfrac12F(2" + G + r")=\tfrac12+2" + G + r"^2$", color=COBALT, fontsize=FS_NOTE,
-            ha="left", va="top")
-    ax.text(0.215, 0.80, r"$\tfrac12\log_n\mathrm{PR}$", color=PLUM, fontsize=FS_NOTE,
-            ha="center", va="center")
-    ax.text(1.335, 2.08, r"both $=2" + G + r"$", color=INK, fontsize=FS_NOTE, ha="right", va="top")
-    for x0, lab, sub in ((0.25, "I", "diffuse"), (0.75, "II", "squared mass frozen"),
-                         (1.18, "III", "frozen")):
-        ax.text(x0, 2.93, lab, ha="center", va="top", fontsize=FS_NOTE)
-        ax.text(x0, 2.71, rf"\textit{{{sub}}}", ha="center", va="top", fontsize=FS_SMALL,
-                color=GRAY)
-
-    # --- (b) participation exponent -------------------------------------------
-    bx.fill_between(b, 0, PR(b), color=tint(PLUM, 0.15), lw=0, zorder=1)
-    for lo, hi, f in ((0.5, 0.63, lambda x: 1 - 2 * x**2),
-                      (0.37, 0.5, lambda x: 2 * (1 - x)**2),
-                      (1.0, 1.17, lambda x: 2 * (1 - x)**2)):
-        e = np.linspace(lo, hi, 40)
-        bx.plot(e, f(e), color=PLUM, lw=0.6, ls=DASH, zorder=2)
-    bx.plot(b, PR(b), color=PLUM, lw=1.25, zorder=4, clip_on=False)
-    bx.plot([0.5, 1.0], [0.5, 0.0], ls="none", marker="o", ms=3.4, mfc="white",
-            mec=INK, mew=0.7, zorder=7, clip_on=False)
-    bx.set_xlim(0, bmax)
-    bx.set_ylim(0, 1.08)
-    bx.set_xticks([0, 0.5, 1.0])
-    bx.set_xticklabels([r"$0$", r"$1/2$", r"$1$"])
-    bx.set_yticks([0, 0.5, 1.0])
-    bx.set_yticklabels([r"$0$", r"$1/2$", r"$1$"])
-    bx.set_xlabel(r"$" + G + r"$", labelpad=12.5)
-    panel_tag(bx, "b", r"$\lim\,\log_n\mathrm{PR}=2F(" + G + r")-F(2" + G + r")$")
-    bx.text(0.215, 0.44, r"$1-2" + G + r"^2$", color=PLUM, fontsize=FS_NOTE, ha="center", va="center")
-    bx.text(0.70, 0.30, r"$2(1-" + G + r")^2$", color=PLUM, fontsize=FS_NOTE, ha="left", va="bottom")
-    bx.text(1.25, 0.03, r"$0$", color=PLUM, fontsize=FS_NOTE, ha="center", va="bottom")
-    for x0, lab in ((0.25, "I"), (0.75, "II"), (1.18, "III")):
-        bx.text(x0, 1.07, lab, ha="center", va="top", fontsize=FS_NOTE)
-    save(fig, "fig1_gibbs_transition")
-
-
-# ----------------------------------------------------------------------------
-# F2  Schatten-1 floor: support functions of enclosing envelopes
-# ----------------------------------------------------------------------------
 def _halton(n: int, base: int) -> np.ndarray:
     out = np.zeros(n)
     for i in range(n):
@@ -646,6 +253,7 @@ def fig_schatten():
     M0 = np.sqrt(ew).sum() * powm(0.5)
     assert math.isclose(np.trace(np.linalg.inv(M0) @ S), 1.0)
     outside = int((quad(np.linalg.inv(M0)) > 1.0).sum())
+    assert (outside, m) == (28, 64)
     atoms = np.array([sgn * math.sqrt(np.sqrt(ew).sum() * math.sqrt(ew[a])) * ev[:, a]
                       for a in (0, 1) for sgn in (1, -1)])
     mass = np.array([math.sqrt(ew[a]) / (2 * np.sqrt(ew).sum()) for a in (0, 1) for _ in (1, -1)])
@@ -752,16 +360,16 @@ def fig_schatten():
     ax.text(*(corner - 0.80 * e_t + np.array([-0.07, 0.04])), r"$h_{\mathrm{box}}(q)$",
             color=CRIMSON, fontsize=FS_NOTE, ha="right", va="center")
     # names on the shapes
-    ax.text(xmax - 0.34, ymin + 0.07, r"box", color=CRIMSON, fontsize=FS_SMALL, ha="right",
+    ax.text(xmax - 0.34, ymin + 0.07, r"box", color=CRIMSON, fontsize=FS_NOTE, ha="right",
             va="bottom")
     ba = math.radians(-58)
     ax.text(1.04 * Rb * math.cos(ba), 1.04 * Rb * math.sin(ba), r"ball", color=GRAY,
-            fontsize=FS_SMALL, ha="left", va="top")
+            fontsize=FS_NOTE, ha="left", va="top")
     w1 = math.sqrt(R1 * ew[0])
-    ax.text(*(1.03 * w1 * ev[:, 0] + np.array([0.05, 0.02])), r"$M\propto\Sigma_C$", color=PLUM,
-            fontsize=FS_SMALL, ha="left", va="bottom")
+    ax.text(*(1.03 * w1 * ev[:, 0] + np.array([-0.15, 0.15])), r"$M\propto\Sigma_C$", color=PLUM,
+            fontsize=FS_NOTE, ha="left", va="bottom")
     ax.text(0.0, -0.5 * (math.sqrt(Rs * math.sqrt(ew[1])) + Rb) - 0.12,
-            r"$M\propto\Sigma_C^{1/2}$", color=COBALT, fontsize=FS_SMALL, ha="center",
+            r"$M\propto\Sigma_C^{1/2}$", color=COBALT, fontsize=FS_NOTE, ha="center",
             va="center")
     ax.set_xlim(-3.50, 3.50)
     ax.set_ylim(-2.48, 2.48 + 0.60)
@@ -788,12 +396,12 @@ def fig_schatten():
     bx.set_xticklabels([r"$0^\circ$", r"$90^\circ$", r"$180^\circ$"])
     bx.set_yticks([0, 1, 2, 3])
     bx.set_xlabel(r"angle of $q$ from major axis")
-    bx.set_ylabel(r"half-width $h(q)$ $\big/$ r.m.s.\ spread")
+    bx.set_ylabel(r"$h(q)$ $\big/$ r.m.s.\ spread")
     panel_tag(bx, "b", r"every direction")
     bx.text(90, 0.17, r"$\sigma_C(q)$", fontsize=FS_NOTE, ha="center", va="center")
     assert (h_m1 < h_m0).any() and h_m1.min() < floor     # the floor is not pointwise in q
     bx.annotate(r"$q$ of (a)", xy=(q_phi, ymax_b), xytext=(2.5, -1.5), textcoords="offset points",
-                fontsize=FS_SMALL, color=GRAY, ha="left", va="top")
+                fontsize=FS_NOTE, color=GRAY, ha="left", va="top")
 
     # --- (c) ledger: root mean square over directions ----------------------------
     cx.set_xlim(0, 1)
@@ -808,8 +416,8 @@ def fig_schatten():
              (levels["sqrt"] * u, COBALT, r"$\Sigma_C^{1/2}$")]
     marks.sort(key=lambda t: -t[0])
     lab_y = [t[0] for t in marks]
-    gap = 0.215
-    lab_y[0] += 0.5 * gap
+    gap = 0.335
+    lab_y[0] += 0.39
     for i in range(1, len(lab_y)):                      # push labels apart, top to bottom
         lab_y[i] = min(lab_y[i], lab_y[i - 1] - gap)
     for (y, col, lab), ly in zip(marks, lab_y):
@@ -825,9 +433,9 @@ def fig_schatten():
             ha="right", va="center")
     cx.text(0.20, 0.965, r"spread", color=INK, fontsize=FS_NOTE, ha="left", va="center")
     cx.text(0.99, 0.965, r"$1$", color=INK, fontsize=FS_NOTE, ha="right", va="center")
-    cx.text(0.20, 0.50, r"\textit{no enclosing}", color=TEAL, fontsize=FS_SMALL, ha="left",
+    cx.text(0.20, 0.50, r"\textit{no enclosing}", color=TEAL, fontsize=FS_NOTE, ha="left",
             va="center")
-    cx.text(0.20, 0.29, r"\textit{ellipsoid}", color=TEAL, fontsize=FS_SMALL, ha="left",
+    cx.text(0.20, 0.29, r"\textit{ellipsoid}", color=TEAL, fontsize=FS_NOTE, ha="left",
             va="center")
     panel_tag(cx, "c", r"r.m.s.\ over $q$", dx=1)
     save(fig, "fig2_schatten_floor")
@@ -913,10 +521,10 @@ def fig_bennett():
             fontsize=FS_TAG, ha="center", va="bottom")
     leader(ax, (-0.72, 2.93), (-0.035, Mp + 0.03), color=PLUM)
     on_chord = lambda x0, x1, x: math.exp(x0) + (math.exp(x1) - math.exp(x0)) * (x - x0) / (x1 - x0)
-    ax.text(0.86, on_chord(xm, up, 0.86) + 0.07, r"upper law", color=CRIMSON, fontsize=FS_SMALL,
+    ax.text(0.86, on_chord(xm, up, 0.86) + 0.07, r"upper law", color=CRIMSON, fontsize=FS_NOTE,
             ha="right", va="bottom", rotation_mode="anchor",
             rotation=page_angle(ax, (xm, math.exp(xm)), (up, math.exp(up))))
-    ax.text(-0.75, on_chord(lo, xp, -0.75) + 0.07, r"lower law", color=TEAL, fontsize=FS_SMALL,
+    ax.text(-0.75, on_chord(lo, xp, -0.75) + 0.07, r"lower law", color=TEAL, fontsize=FS_NOTE,
             ha="center", va="bottom", rotation_mode="anchor",
             rotation=page_angle(ax, (lo, math.exp(lo)), (xp, math.exp(xp))))
 
@@ -952,7 +560,7 @@ def fig_bennett():
         x1 = x0 * 2.2
         y0 = 0.82 * (x0 / (up - lo))**3 * s2 * (up - lo) / 6.0 * (1.0 - s2 / abs(lo * up))
         bx.plot([x0, x1, x1], [y0, y0, y0 * (x1 / x0)**k], color=col, lw=0.5, zorder=3)
-        bx.text(x1 * lab_dx, y0 * (x1 / x0)**(k / 2), rf"${k}$", color=col, fontsize=FS_SMALL,
+        bx.text(x1 * lab_dx, y0 * (x1 / x0)**(k / 2), rf"${k}$", color=col, fontsize=FS_NOTE,
                 ha="left", va="center")
     print(f"    bennett: e^k- = {Mm:.4f}, e^k+ = {Mp:.4f}, width = {w1:.4f}, "
           f"cubic term = {s2 * (up - lo) / 6 * (1 - s2 / abs(lo * up)):.4f}, "
@@ -960,760 +568,576 @@ def fig_bennett():
     save(fig, "fig3_bennett_bracket")
 
 
-# ----------------------------------------------------------------------------
-# F4  Rotary dephasing: a sum of unit phasors never leaves a circle
-# ----------------------------------------------------------------------------
-def fig_rope():
-    """S_m = sum_{j<m} e^{ij Omega} = c (1 - e^{im Omega}), c = 1/(1 - e^{i Omega}): every partial
-    sum lies on the circle of centre c through 0, of diameter 1/|sin(Omega/2)|.  Hence
-    |D_n(Omega)| = |S_n|/n = |sin(n Omega/2)| / (n |sin(Omega/2)|) <= 1/(n |sin(Omega/2)|).
-
-    Panel (b): omega_f = Theta^{-2f/D}, f = 1..D/2.  D_n(2 omega_f) first vanishes at
-    n omega_f = pi, where the Gram block of plane f is exactly isotropic (Theorem 5(iii)).
-    """
-    omega, n_steps, n_more = 0.56, 8, 3
-    c = 1.0 / (1.0 - np.exp(1j * omega))
-    rho = abs(c)
-    S = c * (1.0 - np.exp(1j * omega * np.arange(n_steps + n_more + 1)))
-    assert np.allclose(np.abs(np.diff(S)), 1.0)                       # unit steps
-    assert np.allclose(np.abs(S - c), rho)                            # all on one circle
-    assert math.isclose(2 * rho, 1 / math.sin(omega / 2))             # its diameter
-    assert math.isclose(abs(S[n_steps]), abs(math.sin(n_steps * omega / 2)) / math.sin(omega / 2))
-
-    fig = new_figure(2.62)
-    ax = axes_in(fig, 0.04, 0.06, 2.50, 2.36)
-    bx = axes_in(fig, 3.18, 0.44, 2.62, 1.90)
-    cb = axes_in(fig, 5.93, 0.44, 0.075, 1.90)
-
-    # --- (a) the phasor polygon ---------------------------------------------------
-    ax.set_aspect("equal")
-    ax.axis("off")
-    ax.add_patch(Circle((c.real, c.imag), rho, fc=tint(COBALT, 0.05), ec=RULE, lw=0.6, zorder=1))
-    far = 2 * c                                                       # antipode of the origin
-    ax.plot([0, far.real], [0, far.imag], color=TEAL, lw=0.7, ls=DASH, zorder=3)
-    ax.plot([c.real, S[1].real], [c.imag, S[1].imag], color=RULE, lw=0.5, zorder=2)
-    a0 = math.degrees(math.atan2(S[0].imag - c.imag, S[0].real - c.real))
-    a1 = math.degrees(math.atan2(S[1].imag - c.imag, S[1].real - c.real))
-    arc = np.radians(np.linspace(a0, a1, 30))
-    ax.plot(c.real + 0.42 * np.cos(arc), c.imag + 0.42 * np.sin(arc), color=GRAY, lw=0.5, zorder=2)
-    mid = math.radians(0.5 * (a0 + a1))
-    ax.text(c.real + 0.62 * math.cos(mid), c.imag + 0.62 * math.sin(mid), r"$\Omega$",
-            fontsize=FS_NOTE, color=GRAY, ha="center", va="center")
-    for k in range(n_steps, n_steps + n_more):                        # the walk goes on
-        ax.plot([S[k].real, S[k + 1].real], [S[k].imag, S[k + 1].imag], color=RULE, lw=0.8,
-                zorder=3)
-    ax.plot(S[n_steps + 1:].real, S[n_steps + 1:].imag, ls="none", marker="o", ms=1.8,
-            color=RULE, zorder=3)
-    ax.plot([0, S[n_steps].real], [0, S[n_steps].imag], color=PLUM, lw=1.3, zorder=4,
-            solid_capstyle="butt")
-    for k in range(n_steps):
-        vec(ax, (S[k].real, S[k].imag), (S[k + 1].real, S[k + 1].imag), color=INK, lw=0.9,
-            head=3.6, zorder=5)
-    ax.plot(S[:n_steps + 1].real, S[:n_steps + 1].imag, ls="none", marker="o", ms=2.2, color=INK,
-            zorder=6)
-    ax.plot([c.real], [c.imag], marker="o", ms=1.6, color=GRAY, zorder=3)
-
-    ax.text(-0.10, -0.06, r"$0$", fontsize=FS_NOTE, ha="right", va="top")
-    ax.text(0.5, -0.11, r"$1$", fontsize=FS_SMALL, ha="center", va="top")
-    sn = S[n_steps]
-    ax.text(0.72 * sn.real + 0.10, 0.72 * sn.imag, r"$n\,D_n(\Omega)$", fontsize=FS_NOTE,
-            color=PLUM, ha="left", va="center")
-    ax.text(0.62 * far.real + 0.13, 0.62 * far.imag, r"$\dfrac{1}{|\sin(\Omega/2)|}$", color=TEAL,
-            fontsize=FS_NOTE, ha="left", va="center")
-    ax.set_xlim(c.real - rho - 0.42, c.real + rho + 0.42)
-    ax.set_ylim(-0.45, c.imag + rho + 0.62)
-    panel_tag(ax, "a", r"$n\,D_n(\Omega)=\sum_{j<n}e^{\mathrm{i}j\Omega}$ stays on one circle", dx=2,
-              dy=7.0 - 72 * (2.42 - 2.34))
-
-    # --- (b) coherence left in plane f at context length n --------------------------
-    d, theta = 64, 1.0e6
-    TH, KD = SYM["ropebase"], SYM["keydim"]
-    f = np.arange(1, d // 2 + 1)
-    w = theta ** (-2.0 * f / d)
-    x = np.linspace(4.0, 20.0, 1280)
-    n = np.round(2.0 ** x)
-    N, W = np.meshgrid(n, w)
-    D = np.abs(np.sin(N * W)) / (N * np.abs(np.sin(W)))               # |D_n(2 omega_f)|
-    assert D.max() <= 1 + 1e-9 and np.all(D <= 1.0 / (N * np.abs(np.sin(W))) + 1e-12)
-    cmap = LinearSegmentedColormap.from_list("ink", ["#FFFFFF", tint(COBALT, 0.55), NAVY])
-    im = bx.imshow(D, origin="lower", aspect="auto", cmap=cmap, vmin=0, vmax=1,
-                   extent=(x[0], x[-1], 0.5, d // 2 + 0.5), interpolation="nearest",
-                   rasterized=True, zorder=1)
-    slope = d * math.log(2) / (2 * math.log(theta))                   # planes per doubling
-    front = lambda xx: (d / 2) * (xx * math.log(2) - math.log(math.pi)) / math.log(theta)
-    for xx in (6.0, 12.0, 18.0):                                      # n omega_f = pi on the line
-        assert math.isclose(2.0**xx * theta ** (-2.0 * front(xx) / d), math.pi)
-    bx.plot(x, front(x), color=INK, lw=0.8, zorder=3)
-    bx.set_xlim(x[0], x[-1])
-    bx.set_ylim(0.5, d // 2 + 0.5)
-    bx.set_xticks([4, 8, 12, 16, 20])
-    bx.set_xticklabels([rf"$2^{{{k}}}$" for k in (4, 8, 12, 16, 20)])
-    bx.set_yticks([1, 8, 16, 24, 32])
-    bx.set_xlabel(r"context length $n$")
-    bx.set_ylabel(r"rotary plane $f$\quad($\omega_f=" + TH + r"^{-2f/" + KD + r"}$)")
-    for sp in ("top", "right"):
-        bx.spines[sp].set_visible(True)
-    panel_tag(bx, "b", r"$|D_n(2\omega_f)|$,\ \ $" + KD + r"=64$, $" + TH + r"=10^6$")
-    bx.text(7.2, 26.5, r"coherent", color="white", fontsize=FS_NOTE, ha="center", va="center")
-    bx.text(14.6, 12.4, r"dephased", color=INK, fontsize=FS_NOTE, ha="left", va="center")
-    xa = 12.4
-    bx.annotate(r"$n\,\omega_f=\pi$", xy=(xa, front(xa)), xytext=(-16, 11),
-                textcoords="offset points", fontsize=FS_NOTE, ha="right", va="bottom",
-                color="white")
-    bx.text(19.6, 6.6, r"front advances", fontsize=FS_SMALL, ha="right", va="center")
-    bx.text(19.6, 4.3, r"$\frac{" + KD + r"\ln 2}{2\ln" + TH + r"}\approx0.025\," + KD
-            + r"$\ \,planes", fontsize=FS_SMALL, ha="right", va="center")
-    bx.text(19.6, 2.0, r"per doubling of $n$", fontsize=FS_SMALL, ha="right", va="center")
-    fig.colorbar(im, cax=cb, ticks=[0, 0.5, 1])
-    cb.tick_params(length=2, width=0.4, pad=2)
-    cb.set_yticklabels([r"$0$", r"", r"$1$"])
-    for sp in cb.spines.values():
-        sp.set_linewidth(0.4)
-    print(f"    rope: {slope:.3f} planes per doubling at D = {d} ({slope / d:.4f} D); planes past "
-          f"their first zero at n = 2^10, 2^13: {front(10):.1f}, {front(13):.1f}")
-    save(fig, "fig4_rope_dephasing")
 
 
-# ----------------------------------------------------------------------------
-# F5  Frobenius energy against nuclear mass
-# ----------------------------------------------------------------------------
-def fig_trap():
-    """lambda_m = m^{-0.85}, d = 128.  A rank-r certificate pays sum_{m>r} lambda_m where
-    the true residual is (sum_{m>r} lambda_m^2)^{1/2}; their ratio is sqrt(r_nuc(>r)) <= sqrt(d-r).
-    """
-    d, gamma = 128, 0.85
-    lam = np.arange(1, d + 1, dtype=float) ** (-gamma)
-    r = np.arange(0, d + 1)
-    energy = np.concatenate([[0.0], np.cumsum(lam**2)]) / np.sum(lam**2)
-    nuclear = np.concatenate([[0.0], np.cumsum(lam)]) / np.sum(lam)
-    r90e = int(np.argmax(energy >= 0.9))
-    r90n = int(np.argmax(nuclear >= 0.9))
-    tail1 = np.array([lam[k:].sum() for k in range(d)])
-    tail2 = np.sqrt(np.array([(lam[k:]**2).sum() for k in range(d)]))
-    infl = tail1 / tail2                               # r = 0 .. d-1
-    assert np.all(infl <= np.sqrt(d - r[:-1]) + 1e-12) and np.all(infl >= 1 - 1e-12)
-    assert np.all(energy >= nuclear - 1e-12)
 
-    fig = new_figure(2.62)
-    ax = axes_in(fig, 0.42, 0.42, 3.34, 1.92)
-    bx = axes_in(fig, 4.26, 0.42, 1.92, 1.92)
-
-    ax.fill_between(r, nuclear, energy, color=tint(PLUM, 0.14), lw=0, zorder=1)
-    ax.axhline(0.9, color=RULE, lw=0.5, zorder=0)
-    for x0, col in ((r90e, COBALT), (r90n, CRIMSON)):
-        ax.plot([x0, x0], [0, 0.9], color=col, lw=0.5, ls=DOT, zorder=2)
-    ax.plot(r, nuclear, color=CRIMSON, lw=1.25, zorder=4)
-    ax.plot(r, energy, color=COBALT, lw=1.25, zorder=4)
-    ax.plot([r90e, r90n], [0.9, 0.9], ls="none", marker="o", ms=3.4, mfc="white", mec=INK,
-            mew=0.7, zorder=6)
-    ax.set_xlim(0, d)
-    ax.set_ylim(0, 1.2)
-    ax.spines["left"].set_bounds(0, 1.0)
-    ax.set_xticks([0, 32, 64, 96, 128])
-    ax.set_yticks([0, 0.5, 0.9, 1.0])
-    ax.set_yticklabels([r"$0$", r"$0.5$", r"$0.9$", r"$1$"])
-    ax.set_xlabel(r"rank $r$ kept")
-    ax.set_ylabel(r"share captured")
-    panel_tag(ax, "a", r"$\lambda_i\propto i^{-0.85}$, $" + SYM["keydim"] + r"=128$")
-    ax.text(20, 1.045, r"energy $\ \sum_{i\le r}\lambda_i^2\big/\sum_i\lambda_i^2$", color=COBALT,
-            fontsize=FS_NOTE, ha="left", va="bottom")
-    ax.text(84, 0.50, r"nuclear $\ \sum_{i\le r}\lambda_i\big/\sum_i\lambda_i$", color=CRIMSON,
-            fontsize=FS_NOTE, ha="right", va="top")
-    ax.plot([r90e, r90n], [0.9, 0.9], color=PLUM, lw=1.1, zorder=5, solid_capstyle="butt")
-    ax.text(0.5 * (r90e + r90n), 0.868, rf"${r90n - r90e}$ coordinates", color=PLUM,
-            fontsize=FS_SMALL, ha="center", va="top")
-    ax.annotate(rf"$r_{{90}}^E={r90e}$", xy=(r90e, 0), xytext=(3, 4), textcoords="offset points",
-                color=COBALT, fontsize=FS_NOTE, ha="left", va="bottom")
-    ax.annotate(rf"$r_{{90}}^N={r90n}$", xy=(r90n, 0), xytext=(3, 4), textcoords="offset points",
-                color=CRIMSON, fontsize=FS_NOTE, ha="left", va="bottom")
-
-    bx.plot(r[:-1], np.sqrt(d - r[:-1]), color=GRAY, lw=0.8, ls=DASH, zorder=2)
-    bx.plot(r[:-1], infl, color=PLUM, lw=1.25, zorder=4)
-    bx.plot([d // 2], [infl[d // 2]], marker="o", ms=3.4, mfc="white", mec=INK, mew=0.7, zorder=6)
-    bx.set_xlim(0, d)
-    bx.set_ylim(0, 12)
-    bx.set_xticks([0, 64, 128])
-    bx.set_yticks([0, 4, 8, 12])
-    bx.set_xlabel(r"rank $r$ kept")
-    panel_tag(bx, "b", r"certificate $/$ true residual")
-    bx.text(50, 10.1, r"$\sqrt{" + SYM["keydim"] + r"-r}$", color=GRAY, fontsize=FS_NOTE,
-            ha="left", va="bottom")
-    bx.text(40, 5.9, r"$\sqrt{r_{\mathrm{nuc}}}$", color=PLUM, fontsize=FS_NOTE, ha="center",
-            va="top")
-    bx.annotate(rf"${infl[d // 2]:.1f}$ at $r={SYM['keydim']}/2$", xy=(d // 2, infl[d // 2]),
-                xytext=(5, 4),
-                textcoords="offset points", fontsize=FS_SMALL, ha="left", va="bottom")
-    print(f"    trap: r90E = {r90e}, r90N = {r90n}, inflation at r = d/2: {infl[d // 2]:.2f} "
-          f"(bound {math.sqrt(d / 2):.2f}), max {infl.max():.2f} at r = {int(infl.argmax())}")
-    save(fig, "fig5_nuclear_trap")
+def signed_point(ax, x, y, sign, size=9.5):
+    """Value sign, redundant in hue and glyph for monochrome print."""
+    col = CRIMSON if sign > 0 else COBALT
+    ax.plot(x, y, marker="o", ms=size, mfc=tint(col, .12), mec=col, mew=.7,
+            zorder=5, clip_on=False)
+    ax.plot(x, y, marker="+" if sign > 0 else "_", ms=size*.56, mew=.85, mec=col,
+            zorder=6, clip_on=False)
 
 
-# ----------------------------------------------------------------------------
-# F6  Tilt collapse: two gaps of one convex function
-# ----------------------------------------------------------------------------
-def fig_tilt():
-    """K(t) = log sum_j p_a(j) e^{t ds_j} is the cumulant generating function of the score shift
-    under the anchor attention.  log ESS = 2 K(1) - K(2) is minus twice the gap between the
-    chord over [0, 2] and the curve at 1; KL(p || p_a) = K'(1) - K(1) is the drop of the
-    tangent at 1 below K(0) = 0.  For a Gaussian shift K = V(0) t^2 / 2, both gaps are V(0)/2.
-    """
-    m, sigma = 64, 1.15
-    z = np.array([NormalDist().inv_cdf((j + 0.5) / m) for j in range(m)])
-    z = (z - z.mean()) / z.std()
-
-    def g(t, sig=sigma):
-        t = np.atleast_1d(np.asarray(t, dtype=float))
-        a = np.outer(t, sig * z)
-        top = a.max(axis=1, keepdims=True)
-        return (top[:, 0] + np.log(np.mean(np.exp(a - top), axis=1)))
-
-    def dg(t, sig=sigma):
-        a = t * sig * z
-        wt = np.exp(a - a.max())
-        return float((wt * sig * z).sum() / wt.sum())
-
-    g1, g2 = float(g(1.0)[0]), float(g(2.0)[0])
-    log_ess = 2 * g1 - g2
-    kl = dg(1.0) - g1
-    # cross-checks against the definitions
-    pa = np.full(m, 1.0 / m)
-    p = pa * np.exp(sigma * z - g1)
-    assert math.isclose(p.sum(), 1.0)
-    assert math.isclose(1.0 / np.sum(p**2 / pa), math.exp(log_ess))
-    assert math.isclose(float(np.sum(p * np.log(p / pa))), kl)
-
-    fig = new_figure(2.56)
-    ax = axes_in(fig, 0.42, 0.42, 3.10, 1.86)
-    bx = axes_in(fig, 4.22, 0.42, 1.96, 1.86)
-
-    t = np.linspace(-0.66, 2.22, 400)
-    ax.axhline(0, color=RULE, lw=0.5, zorder=0)
-    ax.plot([0, 2], [0, g2], color=GRAY, lw=0.7, ls=DASH, zorder=2)
-    tt = np.array([-0.05, 1.55])
-    ax.plot(tt, g1 + dg(1.0) * (tt - 1.0), color=TEAL, lw=0.7, zorder=2)
-    ax.plot(t, g(t), color=INK, lw=1.3, zorder=4)
-    ax.plot([1, 1], [g1, 0.5 * g2], color=PLUM, lw=2.0, zorder=5, solid_capstyle="butt")
-    ax.plot([0, 0], [-kl, 0], color=TEAL, lw=2.0, zorder=5, solid_capstyle="butt")
-    ax.plot([0, 1, 2], [0, g1, g2], ls="none", marker="o", ms=3.4, mfc="white", mec=INK, mew=0.7,
-            zorder=7)
-    ax.set_xlim(-0.66, 2.22)
-    ax.set_ylim(-0.95, 3.25)
-    ax.set_xticks([0, 1, 2])
-    ax.set_xticklabels([r"$0$", r"$1$", r"$2$"])
-    ax.set_yticks([0, 1, 2, 3])
-    ax.set_xlabel(r"tilt $t$")
-    panel_tag(ax, "a", r"$K(t)=\log\sum_j p_a(j)\,e^{t\,\delta s_j}$")
-    ax.text(0.30, 1.86, r"$\tfrac12\log(1/\mathrm{ESS})$", color=PLUM, fontsize=FS_NOTE,
-            ha="center", va="bottom")
-    leader(ax, (0.42, 1.80), (0.985, 0.5 * g2 + 0.04), color=PLUM)
-    ax.text(-0.06, -0.5 * kl, r"$\mathrm{KL}(p\,\|\,p_a)$", color=TEAL, fontsize=FS_NOTE,
-            ha="right", va="center")
-    ax.text(1.60, 0.80 * g2 + 0.07, r"chord", color=GRAY, fontsize=FS_SMALL, ha="center",
-            va="bottom", rotation=page_angle(ax, (0, 0), (2, g2)), rotation_mode="anchor")
-    ax.text(1.59, g1 + dg(1.0) * 0.55 - 0.02, r"tangent at $t=1$", color=TEAL,
-            fontsize=FS_SMALL, ha="left", va="center")
-    ax.text(2.02, g2 + 0.12, r"$K$", fontsize=FS_NOTE, ha="right", va="bottom")
-
-    # --- (b) the second-order law ---------------------------------------------------
-    sg = np.linspace(0.0, 2.3, 300)
-    bx.semilogy(sg, np.exp(-sg**2), color=INK, lw=1.2, zorder=4)
-    exact = np.array([math.exp(2 * g(1.0, s_)[0] - g(2.0, s_)[0]) for s_ in sg])
-    bx.semilogy(sg, exact, color=COBALT, lw=0.9, ls=DASH, zorder=3)
-    two = np.cosh(sg)**2 / np.cosh(2 * sg)
-    bx.semilogy(sg, two, color=GRAY, lw=0.8, ls=DASH, zorder=2)
-    assert np.all(exact >= 1.0 / m - 1e-12) and np.all(two >= 0.5 - 1e-12)
-    bx.set_xlim(0, 2.3)
-    bx.set_ylim(4e-3, 1.25)
-    bx.set_xticks([0, 1, 2])
-    bx.set_yticks([1e-2, 1e-1, 1])
-    bx.minorticks_off()
-    bx.set_xlabel(r"$V(0)^{1/2}$\ \ (nats)")
-    panel_tag(bx, "b", r"$\mathrm{ESS}=e^{\,2K(1)-K(2)}$")
-    bx.text(1.55, 0.026, r"Gaussian shift: $e^{-V(0)}$", fontsize=FS_SMALL, ha="right",
-            va="center")
-    assert np.all(exact >= np.exp(-sg**2) - 1e-12)          # finite supports decay more slowly
-    bx.text(2.27, 0.60, r"two rows", color=GRAY, fontsize=FS_SMALL, ha="right", va="bottom")
-    bx.text(2.27, 0.185, r"64 rows", color=COBALT, fontsize=FS_SMALL, ha="right", va="bottom")
-    print(f"    tilt: sigma = {sigma}: log ESS = {log_ess:.4f} (-sigma^2 = {-sigma**2:.4f}), "
-          f"KL = {kl:.4f} (sigma^2/2 = {sigma**2 / 2:.4f})")
-    save(fig, "fig6_tilt_collapse")
+def fig_support():
+    """Same radius, mean, key covariance and first mixed moment, different outputs."""
+    fig = new_figure(2.22)
+    for i, (name, shift) in enumerate([(r"axis pairs", 0.), (r"cube", math.pi/4)]):
+        ax = axes_in(fig, .025 + i*1.85, .365, 1.68, 1.59)
+        ax.set(xlim=(-1.23, 1.23), ylim=(-1.16, 1.16))
+        ax.set_aspect("equal")
+        ax.axis("off")
+        angles = shift+np.arange(4)*math.pi/2
+        keys = np.column_stack([np.cos(angles), np.sin(angles)])
+        signs = np.array([1, -1, 1, -1])
+        assert np.allclose(keys.T@keys/4, np.eye(2)/2)
+        assert np.allclose(keys.mean(0), 0) and np.allclose(signs@keys, 0)
+        ax.add_patch(Circle((0, 0), 1, ec=RULE, lw=.65, fc=tint(COBALT,.027)))
+        ax.add_patch(Polygon(keys, closed=True, fill=False, ec=GRAY, ls=DASH, lw=.65))
+        ax.axhline(0, lw=.4, color=RULE)
+        ax.axvline(0, lw=.4, color=RULE)
+        vec(ax, (0, 0), (.60, 0), color=INK, head=5)
+        ax.text(.33, .08, r"$q$", ha="center", va="bottom")
+        for (x, y), s in zip(keys, signs):
+            signed_point(ax, x, y, s, 11)
+        if i:
+            for x in [-1/math.sqrt(2), 1/math.sqrt(2)]:
+                ax.plot([x,x],[-.78,.78],color=TEAL,lw=.8,zorder=3)
+        panel_tag(ax, "ab"[i], name)
+        formula = r"$O/M_V=\tanh^2(\theta/2)$" if i == 0 else r"$O/M_V=0$"
+        ax.text(.5,-.120,formula,ha="center",va="center",transform=ax.transAxes,
+                color=CRIMSON if not i else TEAL,fontsize=FS_TAG)
+        for t in np.linspace(0, 10, 31):
+            w = np.exp(t*keys[:,0])
+            assert np.isclose(w@signs/w.sum(), np.tanh(t/2)**2 if not i else 0.)
+    ax = axes_in(fig,4.13,.40,2.07,1.53)
+    ax.set(xlim=(0,10), ylim=(-.04,1.07), xticks=[0,2,4,6,8,10],yticks=[0,.5,1])
+    ax.set_yticklabels([r"$0$",r"$1/2$",r"$1$"])
+    ax.spines["left"].set_bounds(0,1)
+    ax.set_xlabel(r"score radius $\theta=\|q\|_2\,\rho$",labelpad=2)
+    ax.axhline(.5, color=RULE, ls=DOT,lw=.7)
+    ts = np.linspace(0,10,501)
+    for d, c, tx, ty in [(2, CRIMSON, 1.24, .86),(16, PLUM, 4.86,.59),
+                          (128, COBALT, 7.65,.34)]:
+        y = np.cosh(ts)-1
+        ax.plot(ts,y/(d+y),color=c,lw=1.15)
+        cut = np.arccosh(1+d)
+        ax.plot(cut,.5,"o",mfc="white",mec=c,ms=3.5,mew=.75)
+        angle = page_angle(ax, (4, .3), (5.5, .68)) if d == 16 else 0
+        ax.text(tx,ty,rf"$d={d}$",color=c,fontsize=FS_NOTE,ha="center",va="center",
+                rotation=angle, bbox=dict(fc="white", ec="none", pad=.45))
+    ax.axhline(0,color=TEAL,lw=1.1)
+    ax.text(8.7,.07,r"cube",color=TEAL,fontsize=FS_NOTE,ha="center")
+    panel_tag(ax,"c",r"output along the first axis")
+    save(fig,"fig1_support")
 
 
-# ----------------------------------------------------------------------------
-# F7  Frozen l2: where the mass lives
-# ----------------------------------------------------------------------------
-def _rem_tails(n: int, b: float, draws: int, seed: int = 20261211):
-    """Phase-II REM weights.  Returns the grid k and, per draw, the remaining l1 share and the
-    remaining l2 norm ratio after reading the k heaviest rows, and the rows needed to bring
-    each below 1/2 and 1/4."""
-    key = hashlib.sha1(f"rem-v2-{n}-{b}-{draws}-{seed}".encode()).hexdigest()[:16]
-    cache = Path(tempfile.gettempdir()) / "geomcert_fig_cache" / f"rem_{key}.npz"
-    if cache.exists():
-        z = np.load(cache)
-        return z["ks"], z["l1"], z["l2"], z["need1"], z["need2"]
-    ktop = min(n, 1 << 16)
-    ks = np.unique(np.round(np.geomspace(1, ktop, 160)).astype(int))
-    l1 = np.empty((draws, len(ks)))
-    l2 = np.empty((draws, len(ks)))
-    need1 = np.full((draws, 2), np.nan)
-    need2 = np.full((draws, 2), np.nan)
-    for i in range(draws):
-        rng = np.random.default_rng([seed, n, i])
-        sc = b * math.sqrt(2.0 * math.log(n)) * rng.standard_normal(n)
-        wt = np.exp(sc - sc.max())
-        z1, z2 = wt.sum(), (wt * wt).sum()
-        top = np.sort(np.partition(wt, n - ktop)[n - ktop:])[::-1] if ktop < n else np.sort(wt)[::-1]
-        r1 = 1.0 - np.cumsum(top) / z1
-        r2 = np.sqrt(np.maximum(1.0 - np.cumsum(top * top) / z2, 0.0))
-        l1[i], l2[i] = r1[ks - 1], r2[ks - 1]
-        for j, eps in enumerate((0.5, 0.25)):
-            a1, a2 = int(np.argmax(r1 <= eps)), int(np.argmax(r2 <= eps))
-            if r1[a1] <= eps:
-                need1[i, j] = a1 + 1
-            if r2[a2] <= eps:
-                need2[i, j] = a2 + 1
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(cache, ks=ks, l1=l1, l2=l2, need1=need1, need2=need2)
-    return ks, l1, l2, need1, need2
-
-
-def fig_frozen():
-    """Rows at level x (score x * s_max) number n^{1-x^2}, 0 <= x <= 1, and each weighs n^{2bx}.
-    Mass at level x:  n^{1 - x^2 + 2bx}, largest at x = b: carried by n^{1-b^2} rows.
-    Squared mass:     n^{1 - x^2 + 4bx}, largest at x = min(2b, 1): for b > 1/2 at the edge.
-    """
-    b = 0.72                                   # the parameter gamma of the text
-    G = SYM["gamma"]
-    assert 0.5 < b < 1.0
-    fig = new_figure(2.62)
-    ax = axes_in(fig, 0.40, 0.42, 1.82, 1.90)
-    bx = axes_in(fig, 2.72, 0.42, 1.62, 1.90)
-    cx = axes_in(fig, 4.84, 0.42, 1.34, 1.90)
-
-    # --- (a) exponents by level -------------------------------------------------------
-    x = np.linspace(0, 1, 200)
-    xo = np.linspace(1, 1.62, 100)
-    cnt = lambda v: 1 - v**2
-    m1 = lambda v: 1 - v**2 + 2 * b * v
-    m2 = lambda v: 1 - v**2 + 4 * b * v
-    assert math.isclose(m1(b), 1 + b * b) and math.isclose(m2(1.0), 4 * b)
-    assert np.all(np.diff(m2(x)) > 0) and abs(x[np.argmax(m1(x))] - b) < 0.01
-    ax.axvspan(1.0, 1.62, color=PALE, lw=0, zorder=0)
-    ax.axvline(1.0, color=INK, lw=0.5, zorder=1)
-    ax.plot(xo, m1(xo), color=CRIMSON, lw=0.6, ls=DASH, zorder=2)
-    ax.plot(xo, m2(xo), color=COBALT, lw=0.6, ls=DASH, zorder=2)
-    ax.plot(x, cnt(x), color=GRAY, lw=0.9, zorder=3)
-    ax.plot(x, m1(x), color=CRIMSON, lw=1.25, zorder=4)
-    ax.plot(x, m2(x), color=COBALT, lw=1.25, zorder=4)
-    ax.plot([b, b], [0, m1(b)], color=CRIMSON, lw=0.5, ls=DOT, zorder=2)
-    ax.plot([b, 1.0], [cnt(b), 0.0], ls="none", marker="o", ms=2.6, color=GRAY, zorder=5,
-            clip_on=False)
-    ax.plot([b, 1.0], [m1(b), m2(1.0)], ls="none", marker="o", ms=3.4, mfc="white", mec=INK,
-            mew=0.7, zorder=7)
-    ax.plot([2 * b], [m2(2 * b)], marker="o", ms=2.4, mfc="white", mec=COBALT, mew=0.5, zorder=6)
-    ax.set_xlim(0, 1.62)
-    ax.set_ylim(0, 3.3)
-    ax.set_xticks([0, b, 1.0, 2 * b])
-    ax.set_xticklabels([r"$0$", r"$" + G + r"$", r"$1$", r"$2" + G + r"$"])
-    ax.set_yticks([0, 1, 2, 3])
-    ax.set_xlabel(r"level $x=G_j/\sqrt{2\log n}$")
-    ax.set_ylabel(r"exponent of $n$")
-    panel_tag(ax, "a", r"where the mass lives")
-    ax.text(0.05, 0.62, r"rows", color=GRAY, fontsize=FS_NOTE, ha="left", va="center")
-    ax.text(0.47, 1.20, r"mass", color=CRIMSON, fontsize=FS_NOTE, ha="center", va="center")
-    ax.text(0.05, 2.98, r"squared mass", color=COBALT, fontsize=FS_NOTE, ha="left", va="center")
-    ax.text(b - 0.05, cnt(b) - 0.05, r"$n^{1-" + G + r"^2}$", color=GRAY, fontsize=FS_SMALL, ha="right",
-            va="top")
-    ax.text(1.05, 0.13, r"$n^{0}$", color=GRAY, fontsize=FS_SMALL, ha="left", va="center")
-    ax.text(1.31, 2.05, r"\textit{no rows}", color=GRAY, fontsize=FS_SMALL, ha="center",
-            va="center")
-
-    # --- (b) tails at one length ------------------------------------------------------
-    n0 = 1 << 16
-    ks, l1, l2, _, _ = _rem_tails(n0, b, 400)
-    q = lambda a: np.quantile(a, [0.25, 0.5, 0.75], axis=0)
-    q1, q2 = q(l1), q(l2)
-    bx.fill_between(ks, q1[0], q1[2], color=tint(CRIMSON, 0.22), lw=0, zorder=1)
-    bx.fill_between(ks, np.maximum(q2[0], 1e-6), q2[2], color=tint(COBALT, 0.22), lw=0, zorder=1)
-    bx.loglog(ks, q1[1], color=CRIMSON, lw=1.25, zorder=3)
-    bx.loglog(ks, q2[1], color=COBALT, lw=1.25, zorder=3)
-    bx.set_xlim(1, n0)
-    bx.set_ylim(1e-3, 1.4)
-    bx.set_xticks([1, 1e2, 1e4])
-    bx.set_yticks([1e-3, 1e-2, 1e-1, 1])
-    bx.minorticks_off()
-    bx.set_xlabel(r"rows read $K$")
-    panel_tag(bx, "b", r"what is left,\ $n=2^{16}$")
-    bx.text(2.6e3, 0.19, r"$\|p_{C_K}\|_1$", color=CRIMSON, fontsize=FS_NOTE, ha="left",
-            va="bottom")
-    bx.text(1.6, 0.016, r"$\dfrac{\|p_{C_K}\|_2}{\|p\|_2}$", color=COBALT, fontsize=FS_NOTE,
-            ha="left", va="center")
-    i32 = int(np.argmin(np.abs(ks - 32)))
-    print(f"    frozen: n = 2^16, b = {b}: after k = {ks[i32]} rows the median l1 share left is "
-          f"{q1[1][i32]:.3f}, the l2 ratio {q2[1][i32]:.3f}")
-
-    # --- (c) rows needed against length ---------------------------------------------
-    lgs = [10, 12, 14, 16, 18, 20]
-    med1, med2 = [], []
-    for lg in lgs:
-        _, _, _, need1, need2 = _rem_tails(1 << lg, b, 400 if lg == 16 else (200 if lg < 20 else 96))
-        med1.append(np.nanquantile(need1, [0.25, 0.5, 0.75], axis=0))
-        med2.append(np.nanquantile(need2, [0.25, 0.5, 0.75], axis=0))
-    med1, med2 = np.array(med1), np.array(med2)               # [length, quantile, eps]
-    ns = 2.0 ** np.array(lgs)
-    for med, col in ((med1, CRIMSON), (med2, COBALT)):
-        cx.fill_between(ns, med[:, 0, 0], med[:, 2, 0], color=tint(col, 0.22), lw=0, zorder=1)
-        cx.loglog(ns, med[:, 1, 0], color=col, lw=1.25, zorder=3, marker="o", ms=2.2, mfc=col,
-                  mec=col)
-    ref = 4.2 * med1[0, 1, 0] * (ns / ns[0]) ** (1 - b * b)
-    cx.loglog(ns, ref, color=GRAY, lw=0.6, ls=DOT, zorder=2)
-    cx.set_xlim(ns[0] / 1.5, ns[-1] * 1.5)
-    cx.set_ylim(0.22, 2e3)
-    cx.spines["left"].set_bounds(1, 2e3)
-    cx.set_xticks([2.0**10, 2.0**15, 2.0**20])
-    cx.set_xticklabels([r"$2^{10}$", r"$2^{15}$", r"$2^{20}$"])
-    cx.set_yticks([1, 10, 100, 1000])
-    cx.minorticks_off()
-    cx.set_xlabel(r"length $n$")
-    panel_tag(cx, "c", r"least $K$ for $\varrho=\tfrac12$")
-    cx.text(ns[2], ref[2] * 1.25, r"$n^{1-" + G + r"^2}$", color=GRAY, fontsize=FS_SMALL, ha="center",
-            va="bottom", rotation=page_angle(cx, (ns[0], ref[0]), (ns[-1], ref[-1])),
-            rotation_mode="anchor")
-    cx.text(ns[-1] * 1.25, med1[3, 0, 0] * 0.50, r"$\|p_{C_K}\|_1\le\tfrac12$", color=CRIMSON,
-            fontsize=FS_NOTE, ha="right", va="center")
-    cx.text(ns[-1] * 1.25, 0.47, r"$\|p_{C_K}\|_2\le\tfrac12\|p\|_2$", color=COBALT,
-            fontsize=FS_NOTE, ha="right", va="center")
-    print("    frozen: median rows to halve  l1: " + " ".join(f"{v:.0f}" for v in med1[:, 1, 0])
-          + " | l2: " + " ".join(f"{v:.0f}" for v in med2[:, 1, 0]))
-    print("    frozen: median rows to quarter l1: " + " ".join(f"{v:.0f}" for v in med1[:, 1, 1])
-          + " | l2: " + " ".join(f"{v:.0f}" for v in med2[:, 1, 1]))
-    print("    frozen: quartiles of the l2 count: " + " ".join(
-        f"{lo:.0f}-{hi:.0f}" for lo, hi in zip(med2[:, 0, 0], med2[:, 2, 0])))
-    fit = np.polyfit(np.log(ns), np.log(med1[:, 1, 0]), 1)[0]
-    print(f"    frozen: fitted growth of the l1 count n^{fit:.2f}; 1 - b^2 = {1 - b * b:.2f}")
-    save(fig, "fig7_frozen_l2")
-
-
-# ----------------------------------------------------------------------------
-# F8  RMSNorm: similar triangles
-# ----------------------------------------------------------------------------
-def fig_rmsnorm():
-    """Central projection from 0 (RMSNorm with eps = 0 and unit gain: y -> sqrt(D_r) y/|y|).
-    y + (radial part of delta) lies on the ray through y and has the same image.  The ray through
-    y + P_perp delta meets the tangent plane of the sphere of radius sqrt(D_r) at
-    sqrt(D_r) y/|y| + (sqrt(D_r)/|y|) P_perp delta: two similar right triangles with apex 0.
-    """
-    R, hn, perp, par = 1.15, 2.15, 0.80, 0.52
-    img = R / hn * perp
-    assert math.isclose(img / R, perp / hn)                    # the two triangles are similar
-
-    width = 4.40
-    fig = new_figure(2.34, width=width)
-    ax = axes_in(fig, 0.02, 0.02, width - 0.04, 2.30)
-    ax.set_aspect("equal")
-    ax.axis("off")
-    ax.set_xlim(-0.22, 3.06)
-    ax.set_ylim(-0.62, 1.12)
-
-    ax.add_patch(Polygon([(0, 0), (hn, 0), (hn, perp)], closed=True, fc=tint(COBALT, 0.07),
-                         ec="none", zorder=1))
-    ax.add_patch(Polygon([(0, 0), (R, 0), (R, img)], closed=True, fc=tint(COBALT, 0.20),
-                         ec="none", zorder=1))
-    th = np.radians(np.linspace(-29, 56, 200))
-    ax.plot(R * np.cos(th), R * np.sin(th), color=TEAL, lw=1.0, zorder=3)
-    ax.plot([R, R], [-0.50, 0.93], color=TEAL, lw=0.5, zorder=2)
-    ax.plot([0, 2.98], [0, 0], color=GRAY, lw=0.5, zorder=2)
-    k = perp / hn
-    ax.plot([0, 2.98], [0, 2.98 * k], color=GRAY, lw=0.5, zorder=2)
-    for x0 in (R, hn):                                         # right angles
-        e = 0.06
-        ax.plot([x0 - e, x0 - e, x0], [0, e, e], color=INK, lw=0.4, zorder=4)
-    ax.plot([hn, hn + par, hn + par], [perp, perp, 0], color=RULE, lw=0.5, ls=DOT, zorder=2)
-    vec(ax, (hn, 0), (hn + par, perp), color=PLUM, lw=0.7, head=3.8, zorder=5)
-    vec(ax, (0, 0), (hn, 0), color=INK, lw=1.1, head=4.6, zorder=6)
-    vec(ax, (hn, 0), (hn + par, 0), color=CRIMSON, lw=1.1, head=4.2, zorder=6)
-    vec(ax, (hn, 0), (hn, perp), color=COBALT, lw=1.1, head=4.2, zorder=6)
-    vec(ax, (R, 0), (R, img), color=COBALT, lw=1.6, head=4.4, zorder=7)
-    ax.plot([0, R, hn], [0, 0, 0], ls="none", marker="o", ms=2.4, color=INK, zorder=8)
-
-    ax.text(-0.05, -0.07, r"$0$", fontsize=FS_NOTE, ha="right", va="top")
-    RD = SYM["resdim"]
-    ax.text(hn, -0.07, r"$y$", fontsize=FS_TAG, ha="center", va="top")
-    ax.text(R + 0.05, -0.07, r"$\sqrt{" + RD + r"}\,\hat y$", fontsize=FS_NOTE, ha="left", va="top")
-    ax.text(hn + 0.56 * par, -0.07, r"$\hat y\hat y^{\top}\delta\ \mapsto0$", color=CRIMSON,
-            fontsize=FS_NOTE, ha="center", va="top")
-    ax.text(hn - 0.06, 0.52 * perp, r"$P_\perp\delta$", color=COBALT, fontsize=FS_NOTE, ha="right",
-            va="center")
-    ax.text(hn + 0.56 * par + 0.05, 0.50 * perp, r"$\delta$", color=PLUM, fontsize=FS_TAG,
-            ha="left", va="center")
-    ax.text(R + 0.07, 0.46 * img, r"$\dfrac{\sqrt{" + RD + r"}}{\|y\|_2}\,P_\perp\delta$",
-            color=COBALT, fontsize=FS_NOTE, ha="left", va="center")
-    ax.text(R * math.cos(math.radians(56)) - 0.04, R * math.sin(math.radians(56)) + 0.03,
-            r"$\sqrt{" + RD + r"}\,S^{" + RD + r"-1}$", color=TEAL, fontsize=FS_NOTE, ha="center", va="bottom")
-    ax.text(R + 0.05, -0.46, r"tangent plane", color=TEAL, fontsize=FS_SMALL, ha="left",
-            va="center")
-    save(fig, "fig8_rmsnorm_projection")
-
-
-# ----------------------------------------------------------------------------
-# F9  Theorem 12: the shell that best-first pruning reads, and the crossover
-# ----------------------------------------------------------------------------
-def _cell_box(level: int, code: int, d: int = 2, R: float = 1.0):
-    """Box of node (level, code) under cyclic midpoint bisection of [-R, R]^d (Lemma 5.2)."""
-    lo, hi = [-R] * d, [R] * d
-    for i in range(level):
-        ax = i % d
-        mid = 0.5 * (lo[ax] + hi[ax])
-        if (code >> (level - 1 - i)) & 1:
-            lo[ax] = mid
-        else:
-            hi[ax] = mid
-    return lo, hi
-
-
-def _disc_run(n: int, L: int, beta: float, eps: float, MV: float = 1.0):
-    """Algorithm 2 in prune mode with the best-first rule on n keys uniform in the unit disc
-    (d = 2, nu = d + 1 = 3), arbitrary values of norm MV, query beta * e_2.  Uses the reference
-    implementation of verify_thm12.py and checks Theorem 12(b.i)-(b.ii) on the run."""
-    import verify_thm12 as vt
-
-    rng = np.random.default_rng([20261211, 9, n])
-    X = rng.standard_normal((n, 2))
-    K = X * (rng.uniform(0, 1, (n, 1)) ** 0.5 / np.linalg.norm(X, axis=1, keepdims=True))
-    V = rng.standard_normal((n, 3))
-    V *= MV / np.linalg.norm(V, axis=1, keepdims=True)
-    tree = vt.Tree(K, V, 1.0, L)
-    q = np.array([0.0, beta])
-    O, s, _ = vt.dense(tree, q)
-    smax, tau = float(s.max()), math.log(2 * n * MV / eps)
-    run = vt.run_alg2(tree, q, eps, 0, "best", "prune", MV)
-    assert float(np.linalg.norm(run["O"] - O)) <= run["cert"] + 1e-9 <= eps + 1e-9
-    c0 = 4 * math.sqrt(2)                                    # Lemma 5.2: (4 sqrt d, d)-regular
-    diam_L = c0 * 2.0 ** (-L / 2)                            # Delta_L = c0 R 2^{-L/d}, R = 1, d = 2
-    assert all(tree.cell_diam(l) <= c0 * 2.0 ** (-l / 2) + 1e-12 for l in range(L + 1))
-    theta_L = beta * diam_L
-    count = lambda t: int((s > smax - t).sum())              # N(t)
-    for it in run["opened"]:                                 # (b.i)
-        rows = s[it["nd"]["a"]:it["nd"]["b"]]
-        assert it["U"] > smax - tau and rows.min() > smax - tau - 2 * it["th"] - 1e-9
-        assert it["th"] <= theta_L + 1e-9
-    assert run["rows"] <= count(tau + 2 * theta_L)
-    # cap regularity with the empirical constant Lambda and F = F_3 (ball in the plane)
-    nu = 3
-    heights = np.sort(1 - s / beta)
-    F = np.array([vt.cap(nu, h) for h in heights])
-    # The first cap condition starts at n F = 1, including all earlier arrivals.
-    lam = max(1.0, n * F[0], float((np.arange(1, n + 1) / np.maximum(1.0, n * F)).max()))
-    lo_, hi_ = 0.0, 2.0
-    for _ in range(80):
-        mid = 0.5 * (lo_ + hi_)
-        lo_, hi_ = (mid, hi_) if n * vt.cap(nu, mid) < lam else (lo_, mid)
-    h1 = hi_
-    assert smax >= beta * (1 - h1) - 1e-9                    # (b.ii): the polar height
-    h = h1 + tau / beta + 2 * diam_L
-    shell = int((s >= beta * (1 - h)).sum())                 # rows above the cut of (b.ii)
-    assert run["rows"] <= count(tau + 2 * theta_L) <= shell <= lam * n * vt.cap(nu, min(h, 2.0)) + 1e-9
-    cells = []
-    for it in run["items"]:
-        nd = it["nd"]
-        lo, hi = _cell_box(nd["l"], nd["c"])
-        pts = tree.K[nd["a"]:nd["b"]]
-        assert np.all(pts >= np.array(lo) - 1e-12) and np.all(pts <= np.array(hi) + 1e-12)
-        cells.append((lo, hi, nd["l"], bool(it["exact"])))
-    return dict(cells=cells, n=n, L=L, rows=run["rows"], evals=run["evals"], shell=shell, h1=h1,
-                thermal=tau / beta, geometric=2 * diam_L, lam=lam,
-                leaf=int((tree.hi[L] - tree.lo[L]).max()))
-
-
-def _draw_disc(ax, run):
-    ax.set_aspect("equal")
-    ax.axis("off")
-    disc = Circle((0, 0), 1.0, fc="none", ec="none", transform=ax.transData)
-    ax.add_patch(disc)
-    y_polar = 1 - run["h1"]
-    y_therm = y_polar - run["thermal"]
-    y_cut = y_therm - run["geometric"]
-    # the shell of (b.ii): everything above the cut
-    shell = Rectangle((-1.0, max(y_cut, -1.0)), 2.0, 1.0 - max(y_cut, -1.0), fc=tint(COBALT, 0.13),
-                      ec="none", zorder=1)
-    ax.add_patch(shell)
-    shell.set_clip_path(disc)
-    for lo, hi, _, exact in run["cells"]:
-        r = Rectangle((lo[0], lo[1]), hi[0] - lo[0], hi[1] - lo[1],
-                      fc=COBALT if exact else "none", ec="white" if exact else RULE,
-                      lw=0.4 if exact else 0.3, zorder=3 if exact else 2, joinstyle="miter")
-        ax.add_patch(r)
-        r.set_clip_path(disc)
-    ax.add_patch(Circle((0, 0), 1.0, fc="none", ec=INK, lw=0.5, zorder=5))
-    for y0, ls in ((y_therm, "-"), (y_cut, DASH)):
-        if abs(y0) < 1:
-            hw = math.sqrt(1 - y0 * y0)
-            ax.plot([-hw, hw], [y0, y0], color=INK, lw=0.6, ls=ls, zorder=6)
-    # the three heights of (b.ii), measured from the pole
-    xr = 1.13
-    for lo_, hi_, col in ((y_polar, 1.0, INK), (y_therm, y_polar, CRIMSON), (y_cut, y_therm, PLUM)):
-        ax.plot([xr, xr], [max(lo_, -1.0), hi_], color=col, lw=1.6, zorder=6, solid_capstyle="butt")
-    for y0 in (1.0, y_polar, y_therm, max(y_cut, -1.0)):
-        ax.plot([xr - 0.035, xr + 0.035], [y0, y0], color=INK, lw=0.4, zorder=7,
-                solid_capstyle="butt")
-    ax.plot([0, 0], [1.0, 1.0], marker="o", ms=1.6, color=INK, zorder=7)
-    vec(ax, (0, 1.0), (0, 1.25), color=INK, lw=0.9, head=4.2, zorder=7)
-    ax.text(0.07, 1.19, r"$q$", fontsize=FS_TAG, ha="left", va="center")
-    ax.text(xr + 0.09, 1.0 + 0.01, r"$h_1$", fontsize=FS_NOTE, ha="left", va="bottom")
-    ax.text(xr + 0.09, 0.5 * (y_polar + y_therm) - 0.03, r"$\tau/\beta$", color=CRIMSON,
-            fontsize=FS_NOTE, ha="left", va="center")
-    ax.text(xr + 0.09, 0.5 * (y_therm + max(y_cut, -1.0)) - 0.02, r"$2\Delta_L/R$", color=PLUM,
-            fontsize=FS_NOTE, ha="left", va="center")
-    # ledger under the disc
-    yl = -1.22
-    ax.add_patch(Rectangle((-0.99, yl - 0.05), 0.10, 0.10, fc=COBALT, ec="none", zorder=3))
-    ax.text(-0.84, yl, rf"read ${100 * run['rows'] / run['n']:.1f}\%$ of rows", fontsize=FS_SMALL,
-            ha="left", va="center")
-    ax.add_patch(Rectangle((0.36, yl - 0.05), 0.10, 0.10, fc=tint(COBALT, 0.13), ec=RULE, lw=0.3,
-                           zorder=3))
-    ax.text(0.51, yl, rf"shell ${100 * run['shell'] / run['n']:.0f}\%$", fontsize=FS_SMALL,
-            ha="left", va="center")
-    ax.set_xlim(-1.08, 1.62)
-    ax.set_ylim(-1.42, 1.58)
-
-
-def fig_manifold():
-    """(a), (b): what best-first pruning reads (Theorem 12(b.i)-(b.ii)).  Every row read lies
-    above the cut at height fraction h_1 + tau/beta + 2 Delta_L/R below the pole: polar, thermal
-    and geometric heights, with Delta_L = c0 R 2^{-L/d} of the regular hierarchy.  Same leaf
-    occupancy in both panels, so the contrast is n alone: n above and below b (2 c0)^d.
-    (c): the lattice instances of (b.iv) against (n/n_-)^{1/d}, read from the stress test.
-    (d): measured exponent of opened rows against the dimension (tab:num of the paper, left).
-    """
-    fig = new_figure(2.80)
-    ax = axes_in(fig, 0.00, 0.04, 2.16, 2.40)
-    bx = axes_in(fig, 2.14, 0.04, 2.16, 2.40)
-    cx = axes_in(fig, 4.88, 1.74, 1.34, 0.68)
-    dx = axes_in(fig, 4.88, 0.42, 1.34, 0.68)
-    beta, eps = 60.0, 0.05
-
-    for a, n, L, tag in ((ax, 1 << 14, 10, "a"), (bx, 1 << 10, 6, "b")):
-        run = _disc_run(n, L, beta, eps)
-        _draw_disc(a, run)
-        assert n >> L == 16                                  # 16 rows per leaf on average
-        opened = [c for c in run["cells"] if c[3]]
-        pruned = sorted({c[2] for c in run["cells"] if not c[3]})
-        panel_tag(a, tag, rf"$n=2^{{{int(math.log2(n))}}}$,\ \ $2\Delta_L/R={run['geometric']:.2f}$",
-                  dx=4, dy=7.0 - 72 * (2.44 - 2.42))
-        print(f"    manifold ({tag}): n = {n}, leaves of at most {run['leaf']} rows, beta = {beta:g}, "
-              f"eps = {eps}: heights h1 = {run['h1']:.4f}, tau/beta = {run['thermal']:.3f}, "
-              f"2 Delta_L/R = {run['geometric']:.3f}; frontier {len(run['cells'])} nodes, "
-              f"{len(opened)} leaves opened, pruned at levels {pruned}; rows read {run['rows']} "
-              f"({100 * run['rows'] / n:.1f}%), shell {run['shell']} ({100 * run['shell'] / n:.1f}%), "
-              f"Lambda = {run['lam']:.2f}, {run['evals']} node evaluations")
-
-    # --- (c) lattice instances of (b.iv), from the stress test ------------------------
-    lat = json.loads((RES / "verify_thm12_results.json").read_text())["lattice"]
-    gap = 8 * math.sqrt(6)
-    cx.axvspan(0.02, 1.0, color=tint(CRIMSON, 0.10), lw=0, zorder=0)
-    cx.axvspan(gap, 300, color=tint(COBALT, 0.10), lw=0, zorder=0)
-    n_below = n_above = 0
-    for it in lat:
-        n, d = it["n"], it["d"]
-        x = (n / it["n_minus"]) ** (1 / d)
-        assert math.isclose((it["n_plus"] / it["n_minus"]) ** (1 / d), gap, rel_tol=1e-9)
-        level = it["res"]["level/close"][0] / n
-        best = min(v[0] for v in it["res"].values()) / n
-        if x <= 1:                                   # every rule reads at least N_{1-delta}(p) rows
-            n_below += 1
-            assert it["delta"] <= 0.5 and best * n >= it["need"] > 0
-            cx.plot([x, x], [it["need"] / n, level], color=RULE, lw=0.5, zorder=2)
-            cx.plot([x], [it["need"] / n], marker="_", ms=4.0, mew=0.9, color=TEAL, zorder=4)
-            cx.plot([x], [best], marker="o", ms=2.6, mfc="white", mec=INK, mew=0.6, zorder=5)
-        if x >= gap:                                 # level-order closes without reading a row
-            n_above += 1
-            assert level == 0
-        cx.plot([x], [level], marker="o", ms=2.4, color=INK, zorder=6, clip_on=False)
+def fig_tree():
+    """Two moment cancellations and the resulting dimension-free threshold."""
+    fig = new_figure(2.47)
+    ax = axes_in(fig,.33,.49,1.66,1.60)
+    ax.set(xlim=(-1,1),ylim=(-1.25,1.28))
+    ax.set_xticks([-1,0,1])
+    ax.set_yticks([-1,0,1])
+    ax.set_yticklabels([r"$-1$",r"$0$",r"$1$"])
+    ax.set_xlabel(r"local coordinate $Y_1$")
+    for j in range(4):
+        l = j/2-1
+        xs = np.linspace(l,l+.5,101)
+        z = (1,-1,-1,1)[j]
+        c = CRIMSON if z>0 else COBALT
+        win = z*np.sin((xs-l)*2*math.pi)
+        ax.fill_between(xs,0,win,color=tint(c,.14),lw=0)
+        ax.plot(xs,win,color=c,lw=1.1)
+        ax.plot([xs[0],xs[-1]],[z,z],color=c,lw=.85,ls=DASH)
+        if j:
+            ax.axvline(l,color=RULE,ls=DOT,lw=.5,zorder=0)
+    ax.axhline(0,color=GRAY,lw=.55)
+    z = (np.arange(32)*2+1)/32-1
+    for y in (np.repeat([1,-1,-1,1],8), np.repeat([1,-1,-1,1],8)*np.abs(np.sin(z*2*math.pi))):
+        assert np.allclose([y.sum(),y@z],0)
+    panel_tag(ax,"a",r"two hidden signs")
+    bx = axes_in(fig,2.27,.49,1.65,1.60)
+    bx.axis("off")
+    bx.set(xlim=(-1.1,1.1),ylim=(-1.1,1.1))
+    bx.set_aspect("equal")
+    for sx in [-1,1]:
+        for sy in [-1,1]:
+            col = CRIMSON if sx*sy>0 else COBALT
+            bx.add_patch(Rectangle((min(0,sx),min(0,sy)),1,1,
+                                    fc=tint(col,.065),ec=RULE,lw=.6))
+            for offx in [-.25,.25]:
+                for offy in [-.25,.25]:
+                    x, y = .5*sx+offx,.5*sy+offy
+                    signed_point(bx, x,y,sx*sy,8.25)
+    for x in (-.75,.25):
+        for y in (-.75,.25):
+            bx.add_patch(Circle((x,y),.126,fc="none",ec=PLUM,lw=.8,zorder=4))
+    vec(bx, (.36,.36),(.656,.656),head=5.0)
+    bx.text(.44,.65,r"$q$",fontsize=FS_TAG)
+    bx.text(.5,-.105,r"one quartet",transform=bx.transAxes,ha="center",color=PLUM)
+    panel_tag(bx,"b",r"four related rows")
+    cx = axes_in(fig,4.50,.49,1.70,1.60)
+    u = np.geomspace(.08,4.,250)
+    lo = np.tanh(u/(2*np.sqrt(2)))**2
+    hi = 1 - np.exp(-(1-4**-2)*u*u/6.)
+    assert np.all(lo<=hi)
+    cx.fill_between(u,lo,hi,color=tint(PLUM,.18),lw=0)
+    cx.plot(u,hi,color=COBALT,lw=1.15)
+    cx.plot(u,lo,color=TEAL,lw=1.15)
     cx.set_xscale("log")
-    cx.set_yscale("symlog", linthresh=1e-3, linscale=0.35)
-    cx.set_xlim(0.02, 300)
-    cx.set_ylim(0, 1.6)
-    cx.set_xticks([0.1, 1, 10, 100])
-    cx.set_xticklabels([r"$10^{-1}$", r"$1$", r"$10$", r"$10^{2}$"])
-    cx.set_yticks([0, 1e-3, 1e-2, 1e-1, 1])
-    cx.set_yticklabels([r"$0$", r"", r"$10^{-2}$", r"", r"$1$"])
+    cx.set_yscale("log")
+    cx.set(xlim=(.08,4.2),ylim=(.0005,1.35))
+    cx.set_xticks([.1,.25,1,4])
+    cx.set_xticklabels([r"$0.1$",r"$0.25$",r"$1$",r"$4$"])
+    cx.set_yticks([.001,.01,.1,1])
     cx.minorticks_off()
-    cx.set_xlabel(r"$(n/n_-)^{1/d}$", labelpad=1.5)
-    cx.set_ylabel(r"rows read $/\,n$")
-    cx.text(0.027, 0.011, r"$n\le n_-$", color=CRIMSON, fontsize=FS_SMALL, ha="left", va="center")
-    cx.text(260, 0.09, r"$n\ge n_+$", color=COBALT, fontsize=FS_SMALL, ha="right", va="center")
-    panel_tag(cx, "c", r"lattices")
-    print(f"    manifold (c): {len(lat)} lattice instances: {n_below} with n <= n_-, {n_above} with "
-          f"n >= n_+, {len(lat) - n_below - n_above} between")
-
-    # --- (d) measured exponent against the dimension -----------------------------------
-    e2e = json.loads((RES / "e2e_cpu_suite.json").read_text())["exp2a_phase_diagram"]
-    rows = e2e["rows"]
-    dint = np.array([r["d_int"] for r in rows], dtype=float)
-    alpha = np.array([r["alpha"] for r in rows])
-    slack = np.array([r["slack_8k_nats"] for r in rows])
-    assert all(r["violations"] == 0 for r in rows)
-    n_max, b_leaf = max(e2e["Ns"]), e2e["b_leaf"]
-    rate = (b_leaf / n_max) ** (1.0 / dint)
-    big = dint >= 6
-    scaled = slack / rate                                    # the column "scaled" of tab:num
-    c_fit = float(np.mean(scaled[big]))
-    d_crit = math.log(n_max / b_leaf) / math.log(c_fit)
-    dx.axhline(1.0, color=RULE, lw=0.5, zorder=0)
-    dx.axvline(d_crit, color=PLUM, lw=0.6, ls=DASH, zorder=1)
-    dx.plot(dint, alpha, color=INK, lw=0.9, marker="o", ms=2.8, mfc="white", mec=INK, mew=0.7,
-            zorder=4, clip_on=False)
-    dx.set_xscale("log")
-    dx.set_xlim(1.7, 28)
-    dx.set_ylim(0, 1.12)
-    dx.set_xticks(dint)
-    dx.set_xticklabels([rf"${int(v)}$" if v not in (3, 6, 12, 16) else "" for v in dint])
-    dx.minorticks_off()
-    dx.set_yticks([0, 0.5, 1])
-    dx.set_yticklabels([r"$0$", r"$0.5$", r"$1$"])
-    dx.set_xlabel(r"dimension $d$", labelpad=1.5)
-    dx.set_ylabel(r"exponent $\alpha$")
-    dx.text(d_crit * 1.10, 0.10, r"$d_{\mathrm{crit}}$", color=PLUM, fontsize=FS_SMALL, ha="left",
-            va="center")
-    panel_tag(dx, "d", r"Gaussian key sets")
-    print(f"    manifold (d): scaled slack {scaled.min():.1f}-{scaled.max():.1f}, mean {c_fit:.2f} "
-          f"for d >= 6; d_crit = log(n/b)/log c = {d_crit:.2f} at n/b = {n_max // b_leaf}")
-    save(fig, "fig9_manifold_crossover")
+    cx.set_xlabel(r"leaf scale $u=\beta a/g$")
+    cx.text(.30,.18,r"upper",color=COBALT,ha="center",fontsize=FS_NOTE)
+    cx.text(1.7,.018,r"lower",color=TEAL,ha="center",fontsize=FS_NOTE)
+    leader(cx, (.31, .155), (.51, -math.expm1(-(1-4**-2)*.51**2/6)), color=COBALT)
+    leader(cx, (1.64, .030), (1.35, math.tanh(1.35/(2*math.sqrt(2)))**2), color=TEAL)
+    cx.plot([.35,.7,.7],[.005,.005,.02],color=PLUM,lw=.55)
+    cx.text(.775,.009,r"$2$",color=PLUM,fontsize=FS_NOTE,va="center")
+    panel_tag(cx,"c",r"zero-read error $/M_V$",dx=-8)
+    save(fig,"fig5_tree")
 
 
-# ----------------------------------------------------------------------------
-FIGURES = {
-    "dichotomy": fig_dichotomy,
-    "gibbs": fig_gibbs,
-    "schatten": fig_schatten,
-    "bennett": fig_bennett,
-    "rope": fig_rope,
-    "trap": fig_trap,
-    "tilt": fig_tilt,
-    "frozen": fig_frozen,
-    "rmsnorm": fig_rmsnorm,
-    "manifold": fig_manifold,
-}
+def fig_recovery():
+    """A feasible affine approximation and a dual witness with the same objective."""
+    fig = new_figure(2.48)
+    x = np.arange(-5,6)/4
+    x = x[x!=0]
+    m = np.median(abs(x))
+    secant = lambda z: np.cosh(m) + np.sinh(m)/m*z
+    w = np.sign(abs(x)-m)
+    p = np.exp(x)
+    gap = abs(p-secant(x)).sum()/p.sum()
+    assert np.allclose([w.sum(),w@x],0) and np.isclose(gap,w@p/p.sum())
 
+    ax = axes_in(fig,.25,.48,1.73,1.63)
+    z = np.linspace(-1.4,1.4,601)
+    ax.set(xlim=(-1.4,1.4),ylim=(-.35,4.25),xticks=[-m,0,m],yticks=[0,1,2,3,4])
+    ax.set_xticklabels([r"$-m$",r"$0$",r"$m$"])
+    ax.set_xlabel(r"centred score $x$")
+    ax.axhline(0,color=RULE,lw=.45)
+    for i in [-m,m]:
+        ax.plot([i,i],[-.35,math.exp(i)],ls=DOT,color=GRAY,lw=.65)
+    for sign,col in [(1,CRIMSON),(-1,COBALT)]:
+        ax.fill_between(z,secant(z),np.exp(z),where=sign*(abs(z)-m)>=0,
+                        interpolate=True,color=tint(col,.22),lw=0)
+    ax.plot(z,np.exp(z),color=INK,lw=1.05)
+    ax.plot(z,secant(z),color=PLUM,lw=.95,ls=DASH)
+    ax.plot([-m,m],np.exp([-m,m]),"o",ms=3.6,mec=PLUM,mfc="white",mew=.75)
+    ax.text(.76,3.58,r"$e^x$",fontsize=FS_TAG)
+    ax.text(1.07,1.37,r"$L_m(x)$",color=PLUM,fontsize=FS_NOTE,ha="center")
+    panel_tag(ax,"a","two contacts")
 
-def main(argv):
-    names = list(FIGURES)
-    want = argv or names
-    chosen = []
-    for w in want:
-        if w in FIGURES:
-            chosen.append(w)
-        elif w.startswith("f") and w[1:].isdigit() and int(w[1:]) < len(names):
-            chosen.append(names[int(w[1:])])                 # f0 is the map, f1..f9 as in file names
+    bx = axes_in(fig,2.42,.48,1.60,1.63)
+    bx.set(xlim=(-1.5,1.5),ylim=(-1.35,1.38),xticks=[-m,0,m],yticks=[-1,0,1])
+    bx.set_xticklabels([r"$-m$",r"$0$",r"$m$"])
+    bx.set_yticklabels([r"$-1$",r"$0$",r"$1$"])
+    bx.set_xlabel(r"centred score $x$")
+    bx.axhline(0,color=GRAY,lw=.5)
+    for i in (-m,m):
+        bx.axvline(i,color=RULE,lw=.55,ls=DOT)
+    for i,j in zip(x,w):
+        if j:
+            col = CRIMSON if j>0 else COBALT
+            bx.plot([i,i],[0,j],color=col,lw=.7)
+            signed_point(bx,i,j,j,7.3)
         else:
-            raise SystemExit(f"unknown figure {w!r}; choose from {names}")
-    print("writing to", OUT)
-    for n in chosen:
-        FIGURES[n]()
-    if sum(PROBLEMS):
-        raise SystemExit(f"{sum(PROBLEMS)} label problem(s); see the lines marked !! above")
-    print(f"label check: {len(PROBLEMS)} figure(s), no label off the canvas, no overlap")
+            bx.plot(i,0,"o",ms=4.5,mfc="white",mec=PLUM,mew=.8)
+    bx.text(0,.61,r"$\mathbb{E}w=0$",ha="center",fontsize=FS_NOTE)
+    bx.text(0,.28,r"$\mathbb{E}[Xw]=0$",ha="center",fontsize=FS_NOTE)
+    panel_tag(bx,"b",r"even witness $w$")
 
+    cx = axes_in(fig,4.60,.48,1.59,1.63)
+    r = np.linspace(0,1.25,501)
+    y = abs(np.cosh(x[:,None])-np.cosh(r)).sum(axis=0)/p.sum()
+    assert np.isclose(y.min(),gap) and np.isclose(r[y.argmin()],m)
+    cx.set(xlim=(0,1.28),ylim=(.165,.39),yticks=[.2,.25,.30,.35],xticks=[0,.5,m,1.25])
+    cx.set_xticklabels([r"$0$",r"$1/2$",r"$m$",r"$5/4$"])
+    cx.set_xlabel(r"threshold $t$")
+    cx.axhline(gap,color=PLUM,lw=.75,ls=DASH)
+    cx.plot(r,y,color=TEAL,lw=1.1)
+    cx.plot(m,gap,"o",mec=PLUM,mfc="white",ms=4,mew=.8)
+    cx.text(.19,.335,r"secant loss",fontsize=FS_NOTE,color=TEAL)
+    leader(cx,(.45,.324),(.285,.246),TEAL)
+    cx.text(.045,.195,r"dual value",fontsize=FS_NOTE,color=PLUM)
+    panel_tag(cx,"c",r"matching bounds",dx=-7)
+    save(fig,"fig4_recovery")
+
+def fig_transcript():
+    """An adaptive transcript preserved by reversing the undetected cells."""
+    fig = new_figure(2.98)
+    n = 16
+    key = (2*np.arange(n)+1-n)/n
+    base = np.tile([1,-1,-1,1],4)
+    alt = base*np.repeat([1,-1,1,-1],4)
+    probs = np.exp(2*key)
+    probs /= probs.sum()
+    pi = probs.reshape(4,4).sum(axis=1)
+    unread = pi[1::2].sum()
+    H = np.tanh(.5/2)*np.tanh(.5/4)
+    for I in [slice(8,16),slice(2,4),slice(10,11)]:
+        for offset in (np.ones(n), key):
+            assert np.isclose(base[I]@offset[I],alt[I]@offset[I])
+    assert np.isclose(probs@(base-alt),2*H*unread)
+
+    ax = axes_in(fig,.09,1.42,4.0,1.16)
+    ax.set(xlim=(-.25,16.25),ylim=(-.46,4.36))
+    ax.axis("off")
+    for j in range(4):
+        ax.add_patch(Rectangle((4*j,-.34),4,2.68,ec=RULE,lw=.5,ls=DASH,
+                               fc=tint(PLUM,.057) if j%2 else tint(TEAL,.068)))
+    for depth in range(5):
+        width = 16/2**depth
+        for j in range(2**depth):
+            x,y = (j+.5)*width,4-depth
+            if depth<4:
+                for delta in (-.25,.25):
+                    ax.plot([x,x+delta*width],[y,y-1],lw=.58,color=GRAY,zorder=1)
+            ax.plot(x,y,"o",ms=4.5 if depth<4 else 3.6,mec=GRAY,mfc="white",mew=.60)
+    for i,(x,y) in enumerate([(12.,3.),(3.,1.),(10.5,0.)],1):
+        col = COBALT if i==1 else TEAL
+        ax.plot(x,y,"o",ms=11,mec=col,mfc=col,zorder=4)
+        ax.text(x,y,str(i),ha="center",va="center",fontsize=FS_NOTE,
+                color="white",zorder=5)
+    ax.text(15.95,3.98,"coarse probe",fontsize=FS_NOTE,color=COBALT,va="center",ha="right")
+    leader(ax,(13.54,3.69),(12.27,3.22),COBALT)
+    panel_tag(ax,"a","three probes",dy=6)
+
+    bx = axes_in(fig,.09,.135,4.0,.91)
+    bx.set(xlim=(-.25,16.25),ylim=(-.4,2.05))
+    bx.axis("off")
+    for j in range(4):
+        col = PLUM if j%2 else TEAL
+        bx.add_patch(Rectangle((4*j,-.33),4,1.65,fc=tint(col,.061),ec=RULE,lw=.5))
+        label = "flipped" if j%2 else "fixed"
+        bx.text(4*j+2,1.57,rf"$C_{j+1}$ {label}",ha="center",fontsize=FS_NOTE,color=col)
+    for i in range(n):
+        signed_point(bx,i+.5,.91,base[i],8.0)
+        signed_point(bx,i+.5,.085,alt[i],8.0)
+    panel_tag(bx,"b","two inputs, identical replies",dy=4)
+
+    cx = axes_in(fig,4.62,.46,1.59,2.12)
+    cx.set(xlim=(.45,4.55),ylim=(0,.91),xticks=range(1,5),yticks=[0,.2,.4,.6,.8])
+    cx.set_xticklabels([rf"$C_{i}$" for i in range(1,5)])
+    cx.set_xlabel("cell")
+    for i,p in enumerate(pi):
+        col = PLUM if i%2 else TEAL
+        cx.bar(i+1,p,width=.64,color=tint(col,.24),edgecolor=col,lw=.8)
+        cx.text(i+1,p+.027,f"{p:.2f}",ha="center",fontsize=FS_NOTE,color=col)
+    cx.text(.68,.804,rf"$\pi_2+\pi_4={unread:.3f}$",color=PLUM,fontsize=FS_NOTE)
+    cx.axhline(.5,ls=DOT,color=GRAY,lw=.5,zorder=0)
+    panel_tag(cx,"c",r"attention mass $\pi_i$",dx=-10,dy=6)
+    save(fig,"fig6_transcript")
+
+def fig_resolution():
+    """The fixed-direction risk and the uniform no-read tests are different objects."""
+    fig = new_figure(2.73)
+    ax = axes_in(fig,.65,.47,2.40,1.90)
+    grid = np.arange(-3,4,2)/4
+    y = np.array(np.meshgrid(grid,grid)).reshape(2,-1).T
+
+    def risk(direction):
+        c = np.cosh(y@direction)
+        return np.abs(c-np.median(c,axis=0)).sum(axis=0)/c.sum(axis=0)
+
+    angle = np.linspace(0,45,1001)
+    t = np.radians(angle)
+    a, b = np.cos(t), np.sin(t)
+    values = risk(np.array([a,b]))
+    limit = np.maximum(a*a/8,(a*a+3*a*b)/16)
+    slope = (np.sqrt(10)-1)/3
+    peak = np.degrees(np.arctan(slope))
+    sharp = (1+np.sqrt(10))/32
+    assert np.isclose(limit.max(),sharp) and abs(angle[limit.argmax()]-peak)<.03
+    off = risk(np.array([.8,.6]))
+    diag = math.tanh(1/(2*math.sqrt(2)))**2
+    assert np.isclose(values[-1],diag) and off>diag
+    ax.set(xlim=(0,45.5),ylim=(.100,.1345),xticks=[0,15,30,45],
+           yticks=[.10,.11,.12,.13])
+    ax.set_xticklabels(["$"+str(i)+r"^\circ$" for i in [0,15,30,45]])
+    ax.set_xlabel(r"angle to the first axis")
+    ax.set_ylabel(r"error $/(M_V u^2)$",labelpad=2)
+    ax.plot(angle,limit,color=COBALT,ls=DASH,lw=.98)
+    ax.plot(peak,sharp,"o",ms=3.8,mec=COBALT,mfc="white",mew=.80)
+    ax.text(3,.129,r"$u\to 0$",fontsize=FS_NOTE,color=COBALT)
+    ax.text(3.5,.107,r"$u=1$",fontsize=FS_NOTE,color=INK)
+    ax.plot(angle,values,color=INK,lw=1.15)
+    x = np.degrees(np.arctan(.75))
+    ax.plot(x,off,"o",ms=4.2,mec=PLUM,mfc="white",mew=.88)
+    ax.plot(45,diag,"o",ms=4.2,mec=TEAL,mfc="white",mew=.88,clip_on=False)
+    ax.text(30,.111,r"$(4/5,3/5)$",color=PLUM,ha="center",fontsize=FS_NOTE)
+    leader(ax,(32,.114),(x-.13,off-.0007),PLUM)
+    ax.text(43,.104,r"diagonal",color=TEAL,fontsize=FS_NOTE,ha="right")
+    leader(ax,(42,.1068),(44.8,diag-.00065),TEAL)
+    panel_tag(ax,"a",r"directional error, $a=4$",dx=-17)
+
+    bx = axes_in(fig,3.86,.47,2.31,1.90)
+    ticks = [2**i for i in range(7)]
+    bx.set(xlim=(-.5,6.5),ylim=(-.5,6.5),xticks=range(7),yticks=range(7))
+    bx.set_xticklabels([str(i) for i in ticks])
+    bx.set_yticklabels([str(2*i) for i in ticks])
+    bx.set_xlabel(r"score scale $\beta$")
+    bx.set_ylabel(r"points per axis $a$",labelpad=3)
+    states = {}
+    for i,beta in enumerate(ticks):
+        for j,a in enumerate(2*v for v in ticks):
+            u = beta*a/256
+            lo = math.tanh(u/(2*math.sqrt(2)))**2
+            hi = -math.expm1(-(1-a**-2)*u**2/6)
+            median = -math.expm1(-(1/8+(1-4/a**2)/48)*u**2)
+            assert lo<=median+1.e-14 and median<=hi+1.e-14
+            if hi<=.01:
+                mark,col = "+",TEAL
+            elif median<=.01:
+                mark,col = "M",PLUM
+            else:
+                assert lo>.01
+                mark,col = "-",CRIMSON
+            states[beta,a] = mark
+            bx.add_patch(Rectangle((i-.5,j-.5),1,1,fc=tint(col,.13),ec="white",lw=.85))
+            bx.text(i,j,"$"+mark+"$",va="center",ha="center",color=col,fontsize=FS_TAG)
+            if (beta,a) in [(1,64),(16,4)]:
+                bx.add_patch(Rectangle((i-.47,j-.47),.94,.94,fill=False,ec=INK,lw=.7))
+    assert states[1,32]==states[16,4]=="+" and states[16,8]=="-"
+    assert {ij for ij,value in states.items() if value=="M"}=={(1,64),(2,32),(4,16),(8,8)}
+    panel_tag(bx,"b",r"zero reads, $\varepsilon/M_V=0.01$",dx=-13)
+    save(fig,"fig7_resolution")
+
+
+def fig_sampling():
+    """Probe exponents and RMS bounds for the joint residual estimator."""
+    fig = new_figure(2.79)
+    ax = axes_in(fig,.52,.48,2.37,1.94)
+    x = np.linspace(0,6,601)
+    ax.set(xlim=(0,6.12),ylim=(0,6.32),xticks=range(7),yticks=range(7))
+    ax.set_xlabel(r"ratio $d/p$")
+    ax.set_ylabel(r"exponent of $1/\varepsilon$")
+    ax.plot(x,x,color=INK,lw=1.2)
+    ax.plot(x,2*x/(2+x),color=TEAL,lw=1.3)
+    ax.axhline(2,color=COBALT,ls=DASH,lw=1.)
+    ax.plot([4,4,np.nan,4,4],[4/3,2.12,np.nan,2.61,4],color=GRAY,lw=.65,ls=DOT,zorder=0)
+    for y,col in [(4,INK),(4/3,TEAL)]:
+        ax.plot(4,y,"o",ms=4,mew=.85,mec=col,mfc="white")
+    ax.text(1.4,3.1,r"deterministic",color=INK,fontsize=FS_NOTE,
+            rotation=page_angle(ax,(0,0),(6,6)))
+    ax.text(3.0,2.27,r"direct sampling",color=COBALT,fontsize=FS_NOTE)
+    ax.text(2.6,.38,r"residual sampling",color=TEAL,fontsize=FS_NOTE)
+    ax.text(4.24,3.61,r"$4$",color=INK,fontsize=FS_NOTE)
+    ax.text(4.2,.94,r"$4/3$",color=TEAL,fontsize=FS_NOTE)
+    panel_tag(ax,"a","probe complexity",dx=-12)
+
+    # The axial query and both values depend only on the first coordinate.
+    # The second coordinate sums out, but the number of summaries is 4**t.
+    g = 256
+    i = np.arange(g)
+    x = (2*i+1-g)/g
+    v = (-1.)**i
+    p = np.exp(x)/np.exp(x).sum()
+    assert np.isclose(p@v,-np.tanh(1/g))
+
+    def variance(w,y):
+        return w@((y-w@y)**2)
+
+    data = []
+    for t in range(7):
+        N = 4**t
+        cells = x.reshape(2**t,-1)
+        X = (cells-cells.mean(axis=1,keepdims=True)).ravel()
+        weights = np.exp(x-X)
+        weights /= weights.sum()
+        delta1 = np.expm1(X)-X
+        delta2 = delta1-X**2/2
+        assert np.allclose(v.reshape(2**t,-1).mean(1),0.)
+        def rms_bound(y):
+            return math.sqrt(2*(variance(weights,y)+variance(weights,delta2))/N)
+        data.append((2*N, math.sqrt(variance(p,v)/(2*N)), rms_bound(delta1*v),
+                     rms_bound(delta1*X+delta2*(x-X))))
+    budget,raw,rough,smooth = np.array(data).T
+    assert np.all(smooth<rough) and np.all(rough<raw)
+
+    bx = axes_in(fig,3.78,.48,2.36,1.94)
+    bx.set_xscale("log",base=2)
+    bx.set_yscale("log")
+    bx.set(xlim=(1.4,12000),ylim=(2e-9,2.8),
+           xticks=budget[::2],yticks=[1e-8,1e-6,1e-4,1e-2,1.])
+    bx.minorticks_off()
+    bx.set_xticklabels([str(int(b)) for b in budget[::2]])
+    bx.set_xlabel(r"total probes $2N$")
+    bx.set_ylabel(r"r.m.s.\ error or bound",labelpad=2)
+    for y,col,mark,ls in [(raw,COBALT,"o",DASH),(rough,TEAL,"s","-"),(smooth,PLUM,"^","-")]:
+        bx.plot(budget,y,ls=ls,lw=.98,color=col,marker=mark,ms=3.9,
+                mfc="white",mec=col,mew=.82)
+    bx.text(80,.35,r"direct, alternating",fontsize=FS_NOTE,color=COBALT)
+    bx.text(140,2.1e-3,r"residual, alternating",fontsize=FS_NOTE,color=TEAL)
+    leader(bx,(1150,1.4e-3),(2048,1.1e-5),TEAL)
+    bx.text(3,2e-6,r"residual, linear",fontsize=FS_NOTE,color=PLUM)
+    leader(bx,(36,5.7e-6),(92,6.3e-5),PLUM)
+    panel_tag(bx,"b",r"equal budgets, $d=2$, $r=1$",dx=-16)
+    save(fig,"fig8_sampling")
+
+def fig_prices():
+    """Group windows and the rate in row units, omitting multiplicative constants."""
+    fig = new_figure(2.93)
+    ax = axes_in(fig,.35,.53,2.35,1.96)
+    ax.set(xlim=(-1,1),ylim=(-1.46,1.47),xticks=[-1,-.5,0,.5,1],yticks=[-1,0,1])
+    ax.set_xlabel(r"local coordinate $Y_1$")
+    ax.axhline(0,color=INK,lw=.45)
+    for j,sign in enumerate([1,-1,-1,1]):
+        for h,col in enumerate([TEAL,PLUM]):
+            lo = -1+j/2+h/4
+            z = np.linspace(0,1,81)
+            ax.axvspan(lo,lo+.25,color=tint(col,.085),lw=0)
+            ax.plot(lo+z/4,sign*(-1)**h*np.sin(np.pi*z),c=col,lw=1.)
+            ax.text(lo+.125,1.17,str(h+1),color=col,ha="center")
+        if j:
+            ax.axvline(-1+j/2,c=GRAY,ls=DOT,lw=.65)
+        ax.text(-.75+j/2,-1.33,r"$+$" if sign==1 else r"$-$",ha="center")
+    panel_tag(ax,"a","two groups in one cube",dx=-11)
+
+    bx = axes_in(fig,3.63,.53,2.48,1.96)
+    bx.set(xlim=(0,24.6),ylim=(0,26),xticks=[0,6,12,18,24],yticks=[0,6,12,18,24])
+    bx.set_xlabel(r"log price $\log_2\lambda$")
+    bx.set_ylabel(r"log cost in rows")
+    x = np.linspace(0,24,241)
+    for a,col in [(0,COBALT),(1,TEAL)]:
+        for det,ls in [(True,"-"),(False,DASH)]:
+            b = a if det else a+2
+            cap = min(24,24/b) if b else 24
+            y = np.minimum(cap,(2*x+24)/(2+b))
+            bx.plot(x,y,c=col,lw=1.1,ls=ls)
+            c = (cap*(2+b)-24)/2
+            bx.plot(c,cap,"o",ms=4,mfc="white",mec=col,mew=.85)
+    bx.text(1.2,23.25,"bounded",color=COBALT,fontsize=FS_NOTE)
+    leader(bx,(6.3,22.6),(8,20),COBALT)
+    bx.text(13.6,14.35,"Lipschitz",color=TEAL,fontsize=FS_NOTE)
+    leader(bx,(16.4,16.05),(16,8+32/3),TEAL)
+    bx.text(10.,2.05,"randomized",fontsize=FS_NOTE)
+    leader(bx,(13,3.8),(11.7,8),GRAY)
+    leader(bx,(19,3.8),(20.2,12),GRAY)
+    panel_tag(bx,"b",r"two prices, $d=4$, $r=1$",dx=-12)
+    save(fig,"fig9_prices")
+
+
+def fig_context():
+    """A point per causal query and three policies at equal scalar cost."""
+    data = np.loadtxt(Path(__file__).with_name("context.csv"),delimiter=",",skiprows=1)
+    assert data.shape==(432,11)
+    layers = (1,15,30)
+    fig = new_figure(3.12)
+    ax = axes_in(fig,.56,.605,2.32,2.13)
+    ax.set_xscale("log")
+    ax.set_yscale("log",base=2)
+    ax.set(xlim=(8e-5,1.4),ylim=(1/95,186),xticks=[1e-4,1e-3,1e-2,1e-1,1],
+           yticks=[1/64,1/4,4,65])
+    ax.minorticks_off()
+    ax.set_yticklabels([r"$1/64$",r"$1/4$",r"$4$",r"$65$"])
+    ax.set_xlabel(r"effective fraction $n_{\rm eff}/n$")
+    ax.axhline(65,color=CRIMSON,lw=.8,ls=DASH)
+    for layer,col,mark in zip(layers,[COBALT,PLUM,TEAL],["o","^","s"]):
+        y = data[data[:,1]==layer]
+        x = y[:,8]/y[:,2]
+        threshold = 128*y[:,9]/y[:,2]
+        assert np.array_equal(threshold>65,y[:,4]<y[:,5])
+        ax.plot(x,threshold,ls="none",marker=mark,ms=3.0,mfc=tint(col,.19),
+                mec=col,mew=.55,alpha=.78,label=str(layer))
+    ax.legend(loc="upper left",bbox_to_anchor=(.00,.89),ncol=1,handlelength=.8,handletextpad=.4,
+              borderaxespad=.23,labelspacing=.22,title="layer",title_fontsize=FS_NOTE)
+    panel_tag(ax,"a",r"matching row price $\lambda_*$",dx=-18)
+
+    bx = axes_in(fig,3.68,.605,2.43,2.13)
+    bx.set_yscale("log")
+    bx.set(xlim=(-.66,6.66),ylim=(2e-5,3.0),xticks=[0,1,2.5,3.5,5,6],
+           yticks=[1e-4,1e-3,1e-2,1e-1,1])
+    bx.minorticks_off()
+    bx.set_xticklabels([r"$4$k",r"$8$k"]*3)
+    for xc in [1.75,4.25]:
+        bx.axvline(xc,ls=DOT,color=RULE,lw=.55)
+    for i,layer in enumerate(layers):
+        bx.text(2.5*i+.5,-.226,f"layer {layer}",ha="center",transform=bx.get_xaxis_transform())
+        for j,n in enumerate([4096,8192]):
+            z=data[(data[:,1]==layer)&(data[:,2]==n)]
+            assert len(z)==72
+            y=np.median(z[:,[4,5,10]],axis=0)
+            x=2.5*i+j
+            bx.plot([x,x],[min(y),max(y)],color=RULE,lw=1.0,zorder=1)
+            for v,c,mark,label in zip(y,[COBALT,TEAL,PLUM],["o","s","^"],["moments","top rows","mixed"]):
+                bx.plot(x,v,marker=mark,mfc=tint(c,.14),mec=c,ms=5,mew=.95,
+                        label=label if (i,j)==(0,0) else None)
+    bx.legend(loc="lower left",handlelength=.8,handletextpad=.32,borderaxespad=0.,
+              borderpad=.25,labelspacing=.55)
+    panel_tag(bx,"b",r"median risk at $\lambda=65$",dx=-12)
+    save(fig,"fig10_context")
+
+
+def fig_selection():
+    """The three scores, the two possible variable fits and the clause gap."""
+    fig = new_figure(2.28)
+    ax = axes_in(fig,.30,.49,1.55,1.42)
+    ax.set(xlim=(-1.19,1.17),ylim=(-1.04,3.14),xticks=[-1,0,1],yticks=[0,1,math.e])
+    ax.set_yticklabels(["0","1",r"$e$"])
+    ax.set_xlabel(r"score $z$")
+    x = np.linspace(-1,1,130)
+    y = 1+np.expm1(1.)*x
+    gap = math.e+math.exp(-1)-2.
+    assert gap>1
+    ax.plot(x,y,c=GRAY,lw=.9,ls=DASH)
+    ax.plot(x,np.exp(x),c=COBALT,lw=1.12)
+    ax.plot([-1,-1],[y[0],math.exp(-1)],c=CRIMSON,lw=1.37)
+    ax.plot([-1,0,1],np.exp([-1,0,1]),"o",ms=4.3,mew=.9,mfc="white",mec=COBALT)
+    ax.plot(-1,y[0],"o",ms=3.6,mew=.8,mfc="white",mec=GRAY)
+    ax.text(-.49,-.65,r"$\Delta$",color=CRIMSON)
+    leader(ax,(-.56,-.52),(-.99,-.28),CRIMSON)
+    ax.text(-.78,1.84,r"$e^z$",color=COBALT)
+    leader(ax,(-.57,1.67),(-.48,np.exp(-.48)+.1),COBALT)
+    panel_tag(ax,"a","three scores",dx=-15)
+
+    bx = axes_in(fig,2.42,.49,1.47,1.42)
+    bx.set(xlim=(-.06,2.35),ylim=(-.12,2.22),xticks=[0,1,2],yticks=[0,1,2])
+    bx.set_xlabel(r"coefficient $u_i$")
+    x = np.linspace(0,2.31,100)
+    bx.axhline(1,color=GRAY,lw=.7,ls=DASH)
+    for s,col,mk in [(1.,TEAL,"o"),(.5,PLUM,"s")]:
+        domain = x[s*x<=2.06]
+        bx.plot(domain,s*domain,c=col,lw=1.08)
+        bx.plot([1/s,1/s],[0,1],ls=DOT,c=col,lw=.65)
+        bx.plot(1/s,1,marker=mk,ms=4.9,mec=col,mfc="white",mew=1.)
+    bx.text(.50,1.65,r"$u_i$",color=TEAL)
+    leader(bx,(.96,1.67),(1.48,1.48),TEAL)
+    bx.text(1.28,.21,r"$u_i/2$",color=PLUM)
+    leader(bx,(1.78,.52),(1.67,.82),PLUM)
+    panel_tag(bx,"b","variable fits",dx=-12)
+
+    cx = axes_in(fig,4.62,.49,1.53,1.42)
+    cx.set(xlim=(-.45,3.45),ylim=(-.045,.57),xticks=range(4),yticks=[0,.25,.5])
+    cx.set_yticklabels(["0",r"$1/4$",r"$1/2$"])
+    cx.set_xlabel("true variables")
+    cx.axhline(0,color=RULE,lw=.56)
+    cx.axvspan(.61,1.39,color=tint(TEAL,.1),lw=0)
+    for j in range(4):
+        value=abs(1-(3+j)/4)
+        col = TEAL if j==1 else CRIMSON
+        cx.plot([j,j],[0,value],c=col,lw=1.)
+        cx.plot(j,value,"o",ms=4.9,mfc=col if j==1 else "white",mec=col,mew=.95)
+    panel_tag(cx,"c","clause residual",dx=-22)
+    save(fig,"fig11_selection")
+
+
+FIGURES = dict(support=fig_support, schatten=fig_schatten, bennett=fig_bennett,
+               recovery=fig_recovery, tree=fig_tree, transcript=fig_transcript,
+               resolution=fig_resolution, sampling=fig_sampling,
+               prices=fig_prices, context=fig_context, selection=fig_selection)
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    for name in sys.argv[1:] or FIGURES:
+        if name not in FIGURES:
+            raise SystemExit(f"Choose from {', '.join(FIGURES)}")
+        FIGURES[name]()
+    if sum(PROBLEMS):
+        raise SystemExit(f"{sum(PROBLEMS)} label problems")
+    print(f"Checked labels on {len(PROBLEMS)} figures.")
