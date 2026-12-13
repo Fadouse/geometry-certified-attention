@@ -1,8 +1,8 @@
 # The Geometry of Certified Softmax Attention
 
-**YanXin Li** · [Paper](paper/geometry_certified_attention.pdf) · [LaTeX](paper/geometry_certified_attention.tex) · [Reproduction](paper/BUILD.md)
+[![DOI](https://zenodo.org/badge/github/1493619524.svg)](https://doi.org/10.5281/zenodo.25115417)
 
-[Release v2.0.0 · DOI 10.5281/zenodo.25147487](https://doi.org/10.5281/zenodo.25147487)
+**YanXin Li** · [Paper](paper/geometry_certified_attention.pdf) · [LaTeX](paper/geometry_certified_attention.tex) · [Reproduction](paper/BUILD.md)
 
 How many local summaries must a query inspect to certify a softmax attention output?
 
