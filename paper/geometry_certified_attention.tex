@@ -90,13 +90,13 @@ Only Section~\ref{sec:advice} lets values affect the public hierarchy (Table~\re
 
 \subsection{Related Work}
 
-The preliminary study~\citep{preliminary} gives the nuclear and mass bounds, the product-grid upper estimate and tree upper bounds for $r=0,1$. Its Remark~5.7(2--3) flips unopened leaves, preserving means and second moments but potentially changing mixed moments. Our signs cancel all mixed moments through degree $r$. With growing degree one root probe can suffice (Section~\ref{sec:tree}).
-
 \lead{Local expansions.}
 Multipole and Gaussian transforms~\citep{greengard,fgt} approximate groups of interactions by moments. FMMformer and Fast Multipole Attention use related decompositions~\citep{fmmformer,fma}. MuSe uses tilted cross-covariance at a query centroid~\citep[Eq.~13]{muse}. Equation~\eqref{eq:linear} expands at zero with uniform cell moments, as in MomentKV~\citep[App.~A.2]{momentkv}. For centred scores of magnitude at most one, \citet[App.~A, Prop.~2]{rai} gives quadratic output error and cubic log-mass error. LoD Attention~\citep{lod} and Tilt~\citep[Props.~2--3]{tilt} combine summaries with exact rows. We sharpen the mass interval using variance and propagate it through a common normalizer.
 
+\begin{samepage}
 \lead{What information is available?}
-\citet[Thm.~3]{retrieval} allows adaptive randomized value reads with known weights. A root mean solves the identical-key hard instance. \citet{mips} charge per key returned by a maximum inner product index. \citet[Sec.~2]{sui} use maximum row $\ell_1$ error to characterize rank requirements for bounded values. Equation~\eqref{eq:duality} recovers this norm for fixed features and arbitrary decoders.
+\citet[Thm.~3]{retrieval} allows adaptive randomized value reads with known weights. A root mean solves the identical-key hard instance. \citet{mips} charge per key returned by a maximum inner product index. \citet[Sec.~2]{sui} use maximum row $\ell_1$ error to characterize rank requirements for bounded values. Equation~\eqref{eq:duality} recovers this norm for fixed features and arbitrary decoders.\par
+\end{samepage}
 
 \lead{Other costs.}
 \citet[Cor.~4.6]{huang} achieve polylogarithmic query time in $n$ and $1/\varepsilon$ for planar keys, bounded input precision and a fixed number of value channels. Their data structure allows precision-dependent degree and radial range selection. We fix the degree and tree. Other models charge coreset size~\citep{cohen}, streaming memory~\citep{chen} or computation~\citep{almansong,hard}.
@@ -577,8 +577,6 @@ For $d\ge2$,
 \end{equation}
 For $a=2$ both sides have leading term $u^2/8$. If the left side is at least $2\varepsilon/\MV$, every deterministic adaptive decoder needs at least $n\psi(\beta/\sqrt2)^2/8$ value reads in the worst case.
 \end{corollary}
-
-The upper bound uses the product estimate~\eqref{eq:product} and positivity argument of \citet[p.~22, Eq.~(31a)]{preliminary}. We add the mixed-moment converse, the adaptive read bound and the median refinement in Section~\ref{sec:slice}.
 
 \begin{proof}
 The centred scores have the same law in each leaf. Write $\delta=R/g$. The local key offsets are independent coordinates uniform on $\delta(2j+1-a)$ for $j=0,\ldots,a-1$. For $x\ne0$, a geometric sum gives
