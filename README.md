@@ -2,6 +2,8 @@
 
 **YanXin Li** · [Paper](paper/geometry_certified_attention.pdf) · [LaTeX](paper/geometry_certified_attention.tex) · [Reproduction](paper/BUILD.md)
 
+[Release v2.0.0 · DOI 10.5281/zenodo.25147487](https://doi.org/10.5281/zenodo.25147487)
+
 How many local summaries must a query inspect to certify a softmax attention output?
 
 A probe reads one row or one node's moments. On a dyadic grid with a prescribed cyclic tree, fixed dimensions, score scale and mixed degree $r$, the optimal deterministic budget is $\Theta(\min\{n,\varepsilon^{-d/p}\})$. With fixed per-input failure probability $0<\delta<1/2$, the optimal budget is $\Theta_\delta(\min\{n,\varepsilon^{-2d/(2p+d)}\})$. Here $p=r+1$ for bounded values and $p=r+2$ for Lipschitz values. Both lower bounds allow adaptive probes and public keys. The randomized algorithm proposes cells using their counts and mean keys, then estimates the numerator and denominator corrections from the same uniform within-cell draws.
